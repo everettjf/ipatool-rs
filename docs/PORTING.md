@@ -80,6 +80,24 @@ live public catalog search and imported the synthetic authorization with the
 helper disabled. See the
 [native GUI test record](GUI_TEST_MATRIX.md#single-page-decryption-and-native-desktop-checks-2026-11-30).
 
+## Version 0.3.3 release (2026-12-01)
+
+All five [platform CI jobs](https://github.com/everettjf/ipatool-rs/actions/runs/46681496105)
+passed on the tagged commit `071ee95fc2a1ac0611b685028776b1749d8b6c68`. The
+[release workflow](https://github.com/everettjf/ipatool-rs/actions/runs/46688220734)
+verified the signed Mac archives, tested and packaged the native Linux and
+Windows x86_64 CLIs, and promoted v0.3.3 to the latest regular release. All
+four public archive checksums and eight GitHub asset digests passed after download.
+
+Apple accepted desktop submission `010de8f2-a04e-4cd7-a50d-e5603fdcf208` and
+CLI submission `2d1c7474-c0be-481d-ba1b-07865da5c6fe` with zero issues. The
+extracted desktop passed strict signatures, stapler and Gatekeeper. Computer
+Use verified public catalog search and the single-page first-time decryption
+screen, including the collapsed import controls. The extracted CLI passed
+signature and entitlement checks, reported version 0.3.3, and completed a live
+public search. Controlled private export and decryption evidence is recorded
+above. Real account and private portable workflows remain open.
+
 ## Version 0.3.0 desktop and Homebrew release (2026-11-03)
 
 [PR #7](https://github.com/everettjf/ipatool-rs/pull/7) was merged into `main`.

@@ -30,7 +30,7 @@
           <h1 id="hero-title">App Store tools.<br><span>Desktop. CLI. Rust.</span></h1>
           <p class="intro">Browse the App Store, download entitled IPA or Mac PKG packages, and decrypt matching IPAs offline. The native macOS desktop and CLI share the same Rust workflows.</p>
           <div class="hero-actions">
-            <a class="button" href="https://github.com/everettjf/ipatool-rs/releases/tag/v0.3.2">Download desktop preview <span aria-hidden="true">↗</span></a>
+            <a class="button" href="https://github.com/everettjf/ipatool-rs/releases/tag/v0.3.3">Download v0.3.3 <span aria-hidden="true">↗</span></a>
             <a class="text-link" href="https://github.com/everettjf/ipatool-rs/releases/latest">CLI downloads <span aria-hidden="true">↗</span></a>
             <a class="text-link" href="#start">Quick start <span aria-hidden="true">↓</span></a>
           </div>
@@ -66,7 +66,6 @@
           <article><span>03 / OFFLINE DECRYPTION</span><h3>Export authorization, then pick an IPA.</h3><p>In the new Decrypt IPA page, export authorization, choose an existing IPA, and see the result on the same page.</p></article>
         </div>
         <div class="usage-notes">
-          <p><strong>Release status</strong> The one-page workflow was verified in a signed development build. The available desktop download is still the <a href="https://github.com/everettjf/ipatool-rs/releases/tag/v0.3.2">v0.3.2 preview</a>.</p>
           <p>Export reads existing local authorization for the Mac App Store account that obtained the IPA. Approve local access in macOS when prompted. No installed app or sample IPA is required. If you already have an export, use Import authorization under Advanced options.</p>
         </div>
       </section>
@@ -74,7 +73,7 @@
       <section class="section shell" id="start" aria-labelledby="start-title">
         <div class="section-heading"><p class="eyebrow">02 / INSTALL</p><h2 id="start-title">Choose the desktop, CLI, or both.</h2><p>The installed command is <code>ipatool-rs</code>, so it can coexist with the original <code>ipatool</code>.</p></div>
         <div class="platform-grid">
-          <article class="platform"><h3>macOS</h3><span class="platform-arch">Apple Silicon / arm64</span><p>Developer ID signed and notarized downloads for both interfaces.</p><a href="https://github.com/everettjf/ipatool-rs/releases/tag/v0.3.2">Desktop preview .zip ↗</a> <a href="https://github.com/everettjf/ipatool-rs/releases/latest">Stable CLI .tar.gz ↗</a></article>
+          <article class="platform"><h3>macOS</h3><span class="platform-arch">Apple Silicon / arm64</span><p>Developer ID signed and notarized downloads for both interfaces.</p><a href="https://github.com/everettjf/ipatool-rs/releases/download/v0.3.3/ipatool-rs-0.3.3-gui-macos-arm64.zip">Desktop .zip ↗</a> <a href="https://github.com/everettjf/ipatool-rs/releases/latest">CLI .tar.gz ↗</a></article>
           <article class="platform"><h3>Linux</h3><span class="platform-arch">x86_64 · experimental</span><p>Native CI and public catalog checks pass. Live account and package workflows remain unverified.</p><a href="https://github.com/everettjf/ipatool-rs/releases/latest">Choose .tar.gz ↗</a></article>
           <article class="platform"><h3>Windows</h3><span class="platform-arch">x86_64 · experimental</span><p>Native CI and public catalog checks pass. Live account and package workflows remain unverified.</p><a href="https://github.com/everettjf/ipatool-rs/releases/latest">Choose .zip ↗</a></article>
         </div>
@@ -87,7 +86,7 @@ brew install --cask everettjf/tap/ipatool-rs-gui
 # CLI (optional)
 brew install everettjf/tap/ipatool-rs
 ipatool-rs --version</code></pre></div>
-          <div class="install-notes"><p>Open <strong>IPATOOL-RS</strong> from Applications after installing the cask. Requires macOS 12 or later; protected FairPlay setup requires macOS 13 or later. Upgrade with <code>brew upgrade --cask everettjf/tap/ipatool-rs-gui</code> or <code>brew upgrade everettjf/tap/ipatool-rs</code>.</p><p>For manual installation, download the <a href="https://github.com/everettjf/ipatool-rs/releases/tag/v0.3.2">desktop preview</a> or a <a href="https://github.com/everettjf/ipatool-rs/releases/latest">stable CLI archive</a> and verify the companion <code>.sha256</code> file. Move the extracted <code>IPATOOL-RS.app</code> to Applications, or add the CLI executable directory to your <code>PATH</code>. Windows uses <code>ipatool-rs.exe</code>.</p><p>macOS x86_64, Linux ARM64, Windows ARM64, and iOS runtime releases are deferred.</p></div>
+          <div class="install-notes"><p>Open <strong>IPATOOL-RS</strong> from Applications after installing the cask. Requires macOS 12 or later; protected FairPlay setup requires macOS 13 or later. Upgrade with <code>brew upgrade --cask everettjf/tap/ipatool-rs-gui</code> or <code>brew upgrade everettjf/tap/ipatool-rs</code>.</p><p>For manual installation, download the <a href="https://github.com/everettjf/ipatool-rs/releases/download/v0.3.3/ipatool-rs-0.3.3-gui-macos-arm64.zip">desktop ZIP</a> or a <a href="https://github.com/everettjf/ipatool-rs/releases/latest">CLI archive</a> and verify the companion <code>.sha256</code> file. Move the extracted <code>IPATOOL-RS.app</code> to Applications, or add the CLI executable directory to your <code>PATH</code>. Windows uses <code>ipatool-rs.exe</code>.</p><p>macOS x86_64, Linux ARM64, Windows ARM64, and iOS runtime releases are deferred.</p></div>
         </div>
       </section>
 
