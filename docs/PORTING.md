@@ -94,6 +94,30 @@ preparation per attempt, and retry after preparation fails before login.
 An isolated native fixture walkthrough verified the account control and that
 the verification and account dialogs do not repeat the identity.
 
+## Version 0.3.4 release (2026-12-01)
+
+All five [platform CI jobs](https://github.com/everettjf/ipatool-rs/actions/runs/46725985479)
+passed on the tagged commit `721666b3e4ac673b726471d09f6f9633dab200d8`.
+The [release workflow](https://github.com/everettjf/ipatool-rs/actions/runs/46729979945)
+verified the signed macOS archives, tested and packaged the native Linux and
+Windows x86_64 CLIs, and published v0.3.4 as the latest regular release. All
+four public archive checksums and eight GitHub asset digests passed after download.
+
+Apple accepted desktop submission `7acf653e-25d8-42bd-973d-cb5c5c96dfb7` and
+CLI submission `fe99802d-e7a2-4bd6-9150-22a52337cb00` with zero issues.
+The extracted desktop passed strict signatures, stapler, and Gatekeeper.
+Computer Use verified public catalog search and navigation to the offline
+decryption screen in the notarized build. The updated login and verification
+flows were exercised with synthetic fixtures. Live account gates remain open.
+
+The [Homebrew tap update](https://github.com/everettjf/homebrew-tap/commit/34ccedbc658cf5e29f2721c528d5c16e1a84be83)
+passed style, strict online formula and cask audits, CLI upgrade and `brew test`,
+and desktop upgrade. The installed CLI, desktop, and helper matched the
+published assets. The CLI passed strict signature and public search checks.
+The desktop passed strict signatures, stapler, and Gatekeeper.
+The [project website](https://asp.run/ipatool-rs/) uses GitHub's latest-release
+URL, which redirected to v0.3.4.
+
 ## Version 0.3.3 release (2026-12-01)
 
 All five [platform CI jobs](https://github.com/everettjf/ipatool-rs/actions/runs/46681496105)
