@@ -44,7 +44,7 @@ use ipatool_rs::{
 use preferences::Preferences;
 use session::{AccountView, DesktopSession, Session};
 use std::{
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{Arc, Mutex},
     time::Duration,
 };
@@ -86,15 +86,14 @@ impl Page {
             Self::Explore => "Explore",
             Self::Library => "Library",
             Self::Downloads => "Downloads",
-            Self::FairPlay => "FairPlay",
+            Self::FairPlay => "Decrypt IPA",
         }
     }
 }
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum FairMode {
-    Authorization,
     Setup,
-    Saved,
+    Workflow,
     Inspect,
     Decrypt,
     Collect,
@@ -156,8 +155,11 @@ struct FairForm {
     product_version: Entity<InputState>,
     build_version: Entity<InputState>,
     advanced: bool,
-    tools: bool,
     setup_step: u8,
+    workflow_task: Option<u64>,
+    workflow_ipa: PathBuf,
+    workflow_output: Entity<InputState>,
+    workflow_report: Entity<InputState>,
     saved_authorization: Option<Result<bool, String>>,
     checking_saved_authorization: bool,
     saved_authorization_generation: u64,
@@ -194,6 +196,7 @@ struct DesktopWindow {
     library_filter: Entity<InputState>,
     library_total: usize,
     library_loading: bool,
+    library_load_pending: bool,
     library_error: Option<Failure>,
     download_form: Option<DownloadForm>,
     download_generation: u64,
@@ -408,8 +411,13 @@ impl DesktopWindow {
                 cx.notify();
             }),
         );
+        subscriptions.push(cx.observe_window_activation(window, |this, window, cx| {
+            if window.is_window_active() && this.page == Page::FairPlay {
+                this.refresh_authorization(cx);
+            }
+        }));
         let fair = FairForm {
-            mode: FairMode::Saved,
+            mode: FairMode::Workflow,
             authorization_file: field(window, cx, "Choose an authorization.fpauth file", "", false),
             app: field(window, cx, "Installed application (.app)", "", false),
             input: field(
@@ -451,8 +459,11 @@ impl DesktopWindow {
             engine: Default::default(),
             authorization: None,
             authorization_busy: false,
-            tools: false,
             setup_step: 0,
+            workflow_task: None,
+            workflow_ipa: PathBuf::new(),
+            workflow_output: field(window, cx, "New output path", "", false),
+            workflow_report: field(window, cx, "Optional report path", "", false),
             saved_authorization: None,
             checking_saved_authorization: false,
             saved_authorization_generation: 0,
@@ -490,6 +501,7 @@ impl DesktopWindow {
             library_filter,
             library_total: 0,
             library_loading: false,
+            library_load_pending: false,
             library_error: None,
             download_form: None,
             download_generation: 0,
@@ -705,6 +717,7 @@ impl Render for DesktopWindow {
                         .on_click(cx.listener(move |this, _, window, cx| {
                             this.page = page;
                             if page == Page::FairPlay {
+                                this.set_fair_mode(FairMode::Workflow, window, cx);
                                 this.refresh_saved_authorization(cx);
                             }
                             this.shell_focus.focus(window);

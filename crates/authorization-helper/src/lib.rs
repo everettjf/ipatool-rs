@@ -9,8 +9,8 @@ use std::{error::Error, fmt};
 use zeroize::Zeroizing;
 
 pub const APP_ID: &str = "dev.ipatool.rust";
-pub const SERVICE: &str = "dev.ipatool.rust.fairplay-collector";
-pub const PLIST: &str = "dev.ipatool.rust.fairplay-collector.plist";
+pub const SERVICE: &str = "dev.ipatool.rust.fairplay-authorization";
+pub const PLIST: &str = "dev.ipatool.rust.fairplay-authorization.plist";
 pub const MAX_STATE_BYTES: usize = 2 * 1024 * 1024;
 pub const NONCE_BYTES: usize = 16;
 

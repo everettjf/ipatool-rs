@@ -151,22 +151,21 @@ impl DesktopWindow {
         self.journal.tasks.push(followup);
     }
 
-    pub(super) fn open_authorization_setup(
+    pub(super) fn open_decryption_workflow(
         &mut self,
         ipa: Option<PathBuf>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.set_fair_mode(FairMode::Authorization, window, cx);
+        self.set_fair_mode(FairMode::Workflow, window, cx);
         self.fair.advanced = false;
         self.fair
             .authorization_file
             .update(cx, |field, cx| field.set_value("", window, cx));
         if let Some(ipa) = ipa {
-            self.fair.input.update(cx, |field, cx| {
-                field.set_value(ipa.to_string_lossy().into_owned(), window, cx)
-            });
+            self.set_workflow_ipa(ipa, window, cx);
         }
+        self.refresh_saved_authorization(cx);
         self.page = Page::FairPlay;
         self.shell_focus.focus(window);
     }

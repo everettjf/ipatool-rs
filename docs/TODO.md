@@ -1,6 +1,6 @@
 # Remaining work
 
-Status as of 2026-11-12. The 0.3.1 delivery targets are macOS on Apple Silicon, Linux x86_64, and Windows x86_64. Linux ARM64 and Windows ARM64 are no longer release targets. Detailed implementation history and test evidence are in [PORTING.md](PORTING.md).
+Status as of 2026-12-01. The 0.3.3 delivery targets are macOS on Apple Silicon, Linux x86_64, and Windows x86_64. Linux ARM64 and Windows ARM64 are no longer release targets. Detailed implementation history and test evidence are in [PORTING.md](PORTING.md).
 
 Linux x86_64 and Windows x86_64 have native CI test, build, catalog smoke, and release packaging jobs. Both Linux architectures previously passed account-free version and public-search smoke checks in Debian 13 QEMU guests; ARM64 is now deferred. The native CI results and release artifact checks are recorded in [PORTING.md](PORTING.md); account-backed workflows remain open.
 
@@ -14,7 +14,7 @@ Linux x86_64 and Windows x86_64 have native CI test, build, catalog smoke, and r
 - The published `v0.2.1` release has only macOS ARM64, Linux x86_64, and Windows x86_64 archives with companion SHA-256 files. Main and release CI passed native tests and packaging for both portable targets; the macOS archive was signed and notarized with zero issues. All three public archive checksums passed after download. The Homebrew tap passed strict audit, installation, `brew test`, signature verification, and public search. Linux and Windows authenticated workflows remain untested.
 - v0.3.0 passed 596 active local tests (497 library, 45 CLI, 8 helper, 46 GUI), formatting, strict default/GUI/GUI-test Clippy and ARM64 release builds. The 70 ignored library tests are opt-in checks, not a count of known failures. Five main platform CI jobs and native release CI passed; the public CLI and desktop were installed through Homebrew and verified.
 
-## GPUI desktop preview
+## GPUI desktop
 
 The shared CLI/GUI workflow architecture, implementation milestones,
 and acceptance criteria are in [CLI_GUI_IMPLEMENTATION_PLAN.md](CLI_GUI_IMPLEMENTATION_PLAN.md).
@@ -90,7 +90,8 @@ parity.
 - [ ] Verify successful authenticated MCP `list_app_versions`, `get_version_metadata`, and `download_app` outputs with a controlled account. `list_purchases` and `purchase_app` passed. In a later isolated run, version requests returned Apple's generic metadata error for multiple apps, and downloads for TouchLink and PhonePad failed after session refresh.
 - [x] Validate current-format FairPlay setup and independent IPA decryption on the controlled macOS Apple Silicon host through the scoped helper. Broader enrollment formats, Linux/Windows private flows and explicit legacy private-data parity remain separate gates.
 - [x] Add direct export/import of current-format authorization and resolve each target IPA's licenses offline. Synthetic tests cover export without sample files, private storage, two independent licenses, and unmatched-license rejection.
-- [ ] On a controlled Apple Silicon Mac, export through the signed app without selecting an app or sample IPA, then decrypt an existing matching IPA. Repeat with the copied export on Linux x86_64 and record results.
+- [x] On a controlled Apple Silicon Mac, export through the signed app without selecting an app or sample IPA, and decrypt an existing matching IPA after revoking helper access. The same export also decrypted a second existing IPA through the ARM64 CLI.
+- [ ] Validate offline decryption with a copied real authorization on Linux x86_64.
 - [ ] Implement the opt-in FairPlay startup candidate export described in [STARTUP_PROFILE_EXPORT.md](STARTUP_PROFILE_EXPORT.md), tracked in [issue #2](https://github.com/everettjf/ipatool-rs/issues/2) and [draft PR #6](https://github.com/everettjf/ipatool-rs/pull/6). `collect` currently has only application and private state files, which cannot reconstruct a new startup overlay. Validate a new profile before placing it in `assets/fairplay-startup`; then validate the new build's request entry and recovery model. Copying the two embedded profiles into a release archive does not satisfy this gate.
 - [ ] If matched 26B118 private data becomes available, compare its oracle/model results with the Go reference. Public synthetic vectors already matched; they do not establish private-data parity.
 - [ ] Determine whether the remaining live Store workflows reach the Swift preawaited continuation flag rejected by the current Go and Rust guests; implement and verify immediate suspension only if one does.

@@ -287,10 +287,7 @@ impl DesktopSession for Session {
         Ok(ipatool_authorization::open_settings()?)
     }
     fn has_saved_fairplay_authorization(&self) -> Result<bool> {
-        if ipatool_rs::fairplay_authorization::saved_available(&self.directory)? {
-            return Ok(true);
-        }
-        Ok(ipatool_rs::application::fairplay_setup::SavedModels::new(&self.directory).count()? > 0)
+        ipatool_rs::fairplay_authorization::saved_available(&self.directory)
     }
     fn catalog(
         &self,

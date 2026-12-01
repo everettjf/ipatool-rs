@@ -52,7 +52,7 @@ mkdir -p "$BUNDLE/Contents/MacOS" "$BUNDLE/Contents/Resources"
 mkdir -p "$BUNDLE/Contents/Library/LaunchServices" "$BUNDLE/Contents/Library/LaunchDaemons"
 cp "target/$PROFILE/ipatool-gui" "$BUNDLE/Contents/MacOS/ipatool-gui"
 cp "target/$PROFILE/ipatool-fairplay-helper" "$BUNDLE/Contents/Library/LaunchServices/ipatool-fairplay-helper"
-cp scripts/dev.ipatool.rust.fairplay-collector.plist "$BUNDLE/Contents/Library/LaunchDaemons/"
+cp scripts/dev.ipatool.rust.fairplay-authorization.plist "$BUNDLE/Contents/Library/LaunchDaemons/"
 cp LICENSE NOTICE "$BUNDLE/Contents/Resources/"
 cp licenses/LICENSE-DARKPHOENIX.txt "$BUNDLE/Contents/Resources/"
 cp assets/desktop/ipatool.icns "$BUNDLE/Contents/Resources/ipatool.icns"
@@ -78,9 +78,9 @@ cat > "$BUNDLE/Contents/Info.plist" <<EOF
 </dict></plist>
 EOF
 plutil -lint "$BUNDLE/Contents/Info.plist"
-plutil -lint "$BUNDLE/Contents/Library/LaunchDaemons/dev.ipatool.rust.fairplay-collector.plist"
+plutil -lint "$BUNDLE/Contents/Library/LaunchDaemons/dev.ipatool.rust.fairplay-authorization.plist"
 codesign --force --options runtime "$TIMESTAMP_OPTION" --sign "$SIGN_IDENTITY" \
-  --identifier dev.ipatool.rust.fairplay-collector "$BUNDLE/Contents/Library/LaunchServices/ipatool-fairplay-helper"
+  --identifier dev.ipatool.rust.fairplay-authorization "$BUNDLE/Contents/Library/LaunchServices/ipatool-fairplay-helper"
 codesign --force --options runtime "$TIMESTAMP_OPTION" --sign "$SIGN_IDENTITY" \
   --entitlements "$ROOT/scripts/macos-release.entitlements" "$BUNDLE"
 codesign --verify --deep --strict "$BUNDLE"

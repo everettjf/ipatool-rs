@@ -1,6 +1,67 @@
 # Shared application and desktop validation matrix
 
 
+## Single-page decryption and native desktop checks (2026-11-30)
+
+On macOS 27.2, the 900×650 native `gui-test` preview went from initial
+authorization setup to the native IPA picker, real offline processing of a
+synthetic encrypted package, and Finder selection of the result. Both
+manual and download-triggered decryption processed two independent encrypted
+images and four pages. Both reports confirmed all available pre-encryption
+hashes, and both original IPAs remained in place.
+
+The same native preview exercised public search and application details,
+fixture sign-in with a verification code, restoration of the pending download,
+explicit version selection and metadata, download progress, cancellation and
+retry, Library paging and filtering, saving the default directory, and removing
+the fixture credentials while retaining task history and downloaded files. The updated
+build restored saved tasks after restart and opened the previous automatic
+decryption result from the original download. Opening an empty Library during a
+transfer now shows a waiting state and starts the purchase lookup automatically.
+
+A Developer ID signed candidate looked up a live public catalog result and
+imported the synthetic authorization through Advanced options after the helper
+was removed. Its protected export attempt, using temporary user-approved
+access, reproduced the installed release's launchd `EX_CONFIG` failure. Moving
+the candidate's helper to Apple's example bundle location did not change the
+failure, so that packaging experiment was reverted. The temporary test
+registration was removed and the previous installed app was restored.
+
+Background Task Management reused the previous service record without its
+parent bundle path. A separate, newly registered Developer ID signed diagnostic
+daemon responded over XPC. It was unregistered and removed. Changing only the
+project's service identifier to the new FairPlay authorization identifier
+allowed the scoped helper to start and export real authorization. The app
+bundle identifier, signing team, executable location, XPC requirements, and
+protected-file rules were unchanged.
+
+Computer Use drove the signed candidate from the first-run export action to
+the native IPA picker and Finder selection of the resulting file. The helper
+was unregistered before decryption. The selected real IPA covered 18 encrypted
+images and 125,348 pages. The same export also decrypted a second real IPA
+through the ARM64 CLI, covering 19 images and 53,692 pages. Both reports
+verified all available pre-encryption plaintext hashes. Output archive
+integrity and preservation of both original encrypted inputs passed. The
+export used mode 0600 in a 0700 directory. Temporary live data was cleaned and
+the previous notarized app was restored.
+
+Final local checks passed 499 library, 46 CLI, 8 helper, and 51 GUI tests
+with 71 opt-in library tests ignored. Formatting, strict default and GUI-test
+Clippy, shell script validation, and the Developer ID release bundle's deep
+signature and service configuration checks passed. The local signed candidate
+was not submitted for notarization.
+
+To reproduce the offline preview on macOS, create a private state directory with
+a `.ipatool-gui-fixtures` marker containing `local-only` followed by a newline.
+Set `IPATOOL_GUI_FIXTURE_OUTPUT` to the absolute path of its nonexistent
+`fixture-input` child and run
+`cargo test --lib write_desktop_authorization_fixture -- --ignored`. Then
+run `cargo run --features gui-test --bin ipatool-gui` with
+`IPATOOL_STATE_DIR` set to the test state and `IPATOOL_GUI_PREVIEW=fixtures`.
+In this preview, Export prepares the public synthetic authorization with the
+shared import code. The native offline decryption code is unchanged. No Apple
+account, private database, or network request is required by the preview.
+
 ## Published desktop acceptance (2026-11-03)
 
 The signed/notarized v0.3.0 Apple Silicon desktop passed public-archive extraction,

@@ -21,7 +21,7 @@ Built on the work of [ipatool](https://github.com/majd/ipatool), [UnfairPlay](ht
 | Account and Store | Sign in, inspect or revoke saved credentials, obtain free-app licenses, and query purchases and version metadata. |
 | Packages | Download entitled IPA or Mac PKG packages, with package metadata and SINF handling. |
 | MCP | Expose six App Store tools to compatible clients over standard input and output. |
-| FairPlay | Current-format authorization export, offline IPA decryption, diagnostics, and advanced model recovery. The sample-based workflow matched pinned UnfairPlay on two real multi-image IPAs. Live authorization export remains to be tested. |
+| FairPlay | Current-format authorization export, offline IPA decryption, diagnostics, and advanced model recovery. A signed Apple Silicon test build exported real authorization and decrypted two existing multi-image IPAs with verified plaintext hashes. |
 
 ## Platforms
 
@@ -46,10 +46,10 @@ brew install --cask everettjf/tap/ipatool-rs-gui
 
 Open **IPATOOL-RS** from Applications. Requires macOS 12 or later; protected
 FairPlay export requires macOS 13 or later and explicit administrator approval
-when the authorization databases are protected. In **FairPlay → First-time
-preparation**, export authorization from the Mac App Store session once. Later
-matching IPA downloads can reuse it. Remove collection access in the app before
-uninstalling it.
+when the authorization databases are protected. Open **Decrypt IPA**, export
+authorization from the Mac App Store session once, then choose an IPA on the
+same page. Later matching IPA downloads can reuse it. Remove collection access
+in the app before uninstalling it.
 
 For upgrades, use `brew upgrade --cask everettjf/tap/ipatool-rs-gui`. The CLI and
 desktop are installed separately; you can use either or both.
@@ -138,15 +138,16 @@ Native Mac applications such as ScriptWidget download as PKGs. A compatible iPho
 ### Export FairPlay authorization and decrypt offline
 
 Sign in to the Mac App Store on Apple Silicon with the account that obtained
-the IPAs. In **FairPlay → First-time preparation**, choose **Export
+the IPAs. In **Decrypt IPA**, choose **Export
 authorization**. Export needs existing current-format authorization on that Mac.
 You can prepare before choosing or downloading an IPA. Protected databases use
 the signed desktop app's existing read-only helper and macOS administrator
-approval. The GUI stays unprivileged.
+approval. The GUI stays unprivileged. When export finishes, choose an IPA and
+decrypt it on the same page. Progress and results appear there.
 
 From the CLI, use the following commands when the databases are already readable.
 If macOS protects them, export in the signed desktop app and use **Show
-authorization file** under Advanced tools to locate the export.
+authorization file** under Advanced options to locate the export.
 
 ```sh
 ipatool-rs fairplay-export-auth
@@ -154,7 +155,7 @@ ipatool-rs fairplay-decrypt --input App.ipa
 ```
 
 To use a copied export, give its path to `fairplay-decrypt --auth FILE`, or open
-**First-time preparation → Advanced options** in the desktop app and choose
+**Decrypt IPA → Advanced options** in the desktop app and choose
 **Import authorization** after selecting the file. `download
 --fairplay-decrypt` uses the same saved authorization by default and accepts
 `--fairplay-auth FILE`. The export is private account data in the ipatool-rs
@@ -198,7 +199,7 @@ pinned UnfairPlay. It authenticates the exported databases, then derives and
 checks a key for each active IPA license in memory. SUPF variants 3/5 and signed
 SUPP variants 1/4 use deterministic class selection, consistent paired tables
 and available legacy code-signature bindings. The sample-based model workflow
-remains in Advanced tools. The explicit `fairplay-enroll recover --engine
+remains in Advanced options. The explicit `fairplay-enroll recover --engine
 legacy` research path uses exact-build `fairplayd` startup profiles.
 
 The editable diagram is available as [SVG](docs/images/architecture.svg). Implementation and parity evidence are recorded in [PORTING.md](docs/PORTING.md).
@@ -231,9 +232,10 @@ automatically and clear the previous selection while loading. Select a result to
 inspect metadata or copy identifiers, JSON, and CLI commands. Queries run in the
 background and report loading, empty, and error states.
 
-[Version 0.3.2](https://github.com/everettjf/ipatool-rs/releases/tag/v0.3.2)
-is an Apple Silicon desktop preview for offline FairPlay authorization export
-and decryption. Real account export and IPA decryption are awaiting validation.
+[Version 0.3.3](https://github.com/everettjf/ipatool-rs/releases/tag/v0.3.3)
+brings one-page offline IPA decryption to the Apple Silicon desktop. Export
+existing FairPlay authorization, select an IPA, and decrypt on the same page.
+The workflow passed a controlled test with real authorization and existing IPAs.
 
 Version 0.3.1 refreshes public support links, the contact email and project copyright to AtomSprout. Platform and live-validation limitations below remain applicable.
 
@@ -335,7 +337,7 @@ MCP uses standard input for its protocol, so it cannot prompt for the file-store
 
 - Linux and Windows real-account login, credential-store migration, and package workflows have not been validated end to end.
 - macOS still needs a real 2FA challenge, successful expired-token recovery, and complete interactive default-Keychain login and revoke checks. Some authenticated MCP paths also remain unverified.
-- Sample-based FairPlay setup and two real IPAs passed on the controlled Apple Silicon host. Live verification of the direct authorization export flow, broader enrollment formats, portable private flows, and legacy private-data parity remain open.
+- On the controlled Apple Silicon host, the signed desktop exported authorization without an installed app or sample IPA. The same export decrypted two existing IPAs after helper access was removed. Broader enrollment formats, portable private flows, and legacy private-data parity remain open.
 - Automatic generation of a new FairPlay startup profile during collection is not implemented in the release.
 
 See [TODO.md](docs/TODO.md) for actionable remaining work and [PORTING.md](docs/PORTING.md) for the evidence behind each status. The release version does not imply full parity with the reference projects.

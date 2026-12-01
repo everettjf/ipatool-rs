@@ -20,8 +20,16 @@ if /usr/libexec/PlistBuddy -c 'Print :LSEnvironment' "$INFO" >/dev/null 2>&1; th
   exit 1
 fi
 codesign --verify --deep --strict "$BUNDLE"
+SERVICE=dev.ipatool.rust.fairplay-authorization
+DAEMON_PLIST="$BUNDLE/Contents/Library/LaunchDaemons/$SERVICE.plist"
+HELPER_PATH=Contents/Library/LaunchServices/ipatool-fairplay-helper
+HELPER="$BUNDLE/$HELPER_PATH"
+test "$(/usr/libexec/PlistBuddy -c 'Print :Label' "$DAEMON_PLIST")" = "$SERVICE"
+test "$(/usr/libexec/PlistBuddy -c 'Print :BundleProgram' "$DAEMON_PLIST")" = "$HELPER_PATH"
+test "$(/usr/libexec/PlistBuddy -c "Print :MachServices:$SERVICE" "$DAEMON_PLIST")" = true
+test "$(codesign -d --verbose=4 "$HELPER" 2>&1 | awk -F= '/^Identifier=/{print $2}')" = "$SERVICE"
 TEAM=
-for ITEM in "$BUNDLE" "$BUNDLE/Contents/Library/LaunchServices/ipatool-fairplay-helper"; do
+for ITEM in "$BUNDLE" "$HELPER"; do
   DETAILS=$(codesign -d --verbose=4 "$ITEM" 2>&1)
   printf '%s\n' "$DETAILS" | grep -q '^Authority=Developer ID Application:'
   ITEM_TEAM=$(printf '%s\n' "$DETAILS" | awk -F= '/^TeamIdentifier=/{print $2}')
@@ -30,7 +38,7 @@ for ITEM in "$BUNDLE" "$BUNDLE/Contents/Library/LaunchServices/ipatool-fairplay-
   TEAM=$ITEM_TEAM
 done
 test "$(lipo -archs "$BUNDLE/Contents/MacOS/ipatool-gui")" = arm64
-test "$(lipo -archs "$BUNDLE/Contents/Library/LaunchServices/ipatool-fairplay-helper")" = arm64
+test "$(lipo -archs "$HELPER")" = arm64
 xcrun stapler validate "$BUNDLE"
 spctl --assess --type execute --verbose=2 "$BUNDLE"
 mkdir -p "$OUTPUT_DIR"

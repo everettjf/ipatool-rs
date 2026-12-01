@@ -7,32 +7,34 @@ For practical use, prefer the original ipatool and UnfairPlay projects.
 
 ## Primary journeys
 
-The default page is **Decrypt IPAs**, with saved authorization status, a persisted
-Automatic decryption switch (on by default), and an optional existing IPA input.
-Advanced output/report paths and expert tools are collapsed. Main actions and
-View results stay in a fixed footer while the form scrolls at 900×650.
+**Decrypt IPA** in the sidebar opens the offline workflow. The primary action
+changes from **Export authorization** to **Choose IPA** to **Decrypt IPA** as
+each step completes. Progress, errors, cancellation, and the result appear
+on that page. A downloaded IPA carried in from Downloads stays selected while
+authorization is being prepared. Downloads keeps the task history.
 
 ### Export or import authorization
 
 On an Apple Silicon Mac, sign in to the Mac App Store with the account that
-obtained the IPAs. Choose **First-time preparation → Export authorization** to
+obtained the IPAs. Choose **Decrypt IPA → Export authorization** to
 save the Mac's existing current-format FairPlay authorization. Export takes no
 app or IPA paths. For protected databases, register **Allow local access** in the
-Developer ID signed app, approve it in macOS System Settings, then refresh the
-status. Viewing the page does not register the helper or start an export.
+Developer ID signed app, approve it in macOS System Settings, then return and
+retry export. The app refreshes the approval status when it regains focus.
+Viewing the page does not register the helper or start an export.
 
 If you already have an ipatool-rs authorization export, open **Advanced options**
-on the First-time preparation page, choose the file, and select **Import
+on the Decrypt IPA page, choose the file, and select **Import
 authorization**. Exports are stored in the application's state
-directory at `fairplay/authorization.fpauth`. The result in Downloads can reveal
-the file. Keep it private. The immediate directory and file must be owned by
+directory at `fairplay/authorization.fpauth`. The result can reveal the file in
+Finder. Keep it private. The immediate directory and file must be owned by
 the current user and use private Unix permissions (0700 / 0600). To update the
 saved authorization, move the previous file before exporting or importing again.
 Removing access to the helper does not affect offline use of a saved export.
 
 ### Advanced sample-based model preparation
 
-**Advanced tools → Prepare a model with a sample** follows the setup/reuse pattern in
+**Advanced options → Prepare a model with a sample** follows the setup/reuse pattern in
 [UnfairPlay](https://github.com/DrWhax/unfairplay#usage). A model is reusable
 FairPlay authorization data, not an AI model or a separate model for each app.
 Reuse follows an App Store enrollment; the same Apple ID alone does not prove
@@ -120,8 +122,10 @@ never activated as models, and never replayed on restart.
 ### Download and reuse
 
 Each new download captures the Automatic decryption preference when enqueued.
+The switch is under **Decrypt IPA → Advanced options** and is on by default.
 A successful IPA download queues an independent offline decryption task with
-a parent link; duplicate completion delivery does not create another task.
+a parent link. Both automatic and manual decryption require the current
+`.fpauth` export. Duplicate completion delivery does not create another task.
 PKGs and already decrypted results do not trigger it. Cancellation or quitting
 suppresses the follow-up. Full task history explains how to retry manually.
 Restart restores history for review without inventing or replaying operations.
@@ -129,8 +133,10 @@ Restart restores history for review without inventing or replaying operations.
 The downloaded IPA remains a successful, separate artifact even if decryption
 cannot run. Missing or mismatched authorization offers **Prepare authorization**
 with the target IPA retained for retry. Export still requires the explicit
-**Export authorization** action. Completed IPA downloads also offer **Decrypt
-IPA...**, which opens automatic matching with stale output/report fields cleared.
+**Export authorization** action. A completed IPA download offers **Decrypt
+IPA...**, which carries the original file to the offline workflow. If automatic
+decryption has already produced a file, **View decryption result** opens that
+result on the same page.
 
 Matching uses the authorization selectors required by inventoried encrypted
 images, not the account display name or application title. Each image uses its
@@ -143,7 +149,8 @@ authenticate a license with different keys, decryption fails. The app resolves
 all active licenses against one authorization snapshot before writing output.
 Default outputs are separate `.decrypted.ipa` and `.decrypted.json`
 files beside the original. Existing files cause a stop, never replacement.
-Custom paths stay under Advanced options. Results and reports appear in Downloads.
+Custom paths stay under Advanced options. The manual workflow can reveal the
+decrypted IPA in Finder. Downloads lists completed tasks and their reports.
 
 ### Private saved models
 
@@ -171,7 +178,7 @@ recorded below; portable private-data parity remains open.
 
 ### Expert tools
 
-**Advanced tools** retains manual Check files, Collect files, Create model and
+**Advanced options** retains manual Check files, Collect files, Create model and
 Choose model workflows plus access to the private model folder. Inspection explains
 prerequisites and never decrypts an IPA. Raw diagnostic details are collapsed and
 transient. Explicit output paths, file/directory pickers, artifact handoff and
@@ -188,10 +195,10 @@ data or arbitrary-build parity.
 | CLI entry | Desktop disposition |
 | --- | --- |
 | `fairplay-doctor` | Check files and optional private report. |
-| `fairplay-export-auth` | Export in First-time preparation. Import a saved export under Advanced options. Use the signed desktop app for protected databases. |
-| `fairplay-decrypt` | Saved authorization by default. The CLI accepts an explicit `--auth` export. Choose model under Advanced tools retains explicit model decryption. |
-| `fairplay-enroll collect` | One-time preparation internally; explicit collection under Advanced tools. |
-| `fairplay-enroll recover` / `recover-capture` | One-time preparation internally; explicit model creation under Advanced tools. |
+| `fairplay-export-auth` | Export on Decrypt IPA. Import a saved export under Advanced options. Use the signed desktop app for protected databases. |
+| `fairplay-decrypt` | Saved authorization by default. The CLI accepts an explicit `--auth` export. Choose model under Advanced options retains explicit model decryption. |
+| `fairplay-enroll collect` | One-time preparation internally; explicit collection under Advanced options. |
+| `fairplay-enroll recover` / `recover-capture` | One-time preparation internally; explicit model creation under Advanced options. |
 | `recover-from-account`, `recover-from-sinf-copy` | CLI-only expert checkpoint entry points. |
 | `seed-request-checkpoint`, `continue-checkpoint` | CLI-only checkpoint preparation and execution. |
 | `export-oracle-model`, `learn-index-domains`, `validate-oracle-model` | CLI-only oracle research and differential analysis; guided recovery retains its required internal checks. |
@@ -217,12 +224,13 @@ fixtures and screenshots do not establish those gates. See
 
 The Homebrew desktop uses normal private application state; local preview bundles
 may have selected a different `IPATOOL_STATE_DIR`. Keep the original private state
-until migration is verified. In **First-time preparation**, continue to sample
+until migration is verified. In **Prepare a model with a sample**, continue to sample
 selection, choose the matching IPA, and expand **Advanced options** to select the
 existing model. An installed app and collection permission are not required for
 this import. Review the import summary, then choose **Prepare and save model**.
 The app validates the sample before saving a private copy and retains the source
-model and original IPA. Future matching downloads can use the saved copy.
+model and original IPA. The model result opens the explicit model decryption
+tool. New downloads use the current authorization export.
 
 This import path passed with the signed v0.3.0 production bundle and the controlled
 real sample on 2026-11-03. Complete available plaintext page hashes passed for

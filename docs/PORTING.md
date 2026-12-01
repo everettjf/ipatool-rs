@@ -48,9 +48,37 @@ file from task history. The complete Apple Silicon suite passed 499 library,
 Formatting and strict default and GUI-test Clippy passed. The ad-hoc-signed
 macOS ARM64 CLI and cross-built Linux x86_64 CLI passed build checks.
 
-The earlier live acceptance below applies to sample-based model recovery.
-Export through the signed app and decryption with that real export remain open
-on macOS and Linux x86_64.
+The desktop keeps export, selection, and manual offline decryption on a single
+Decrypt IPA page. The desktop fixtures cover preparing without an IPA,
+continuing from an existing download through explicit macOS approval, and
+revealing the result on the same page. Both manual and automatic decryption
+require the current authorization export. System approval and a usable saved
+export are separate states.
+
+On macOS 27.2, the previous launch service identity reused an orphaned
+Background Task Management record and failed with `EX_CONFIG`. A newly
+registered signed diagnostic daemon started successfully. The project now uses
+a fresh service identity and checks that the launch plist, Mach service, and
+helper signature agree when packaging. The app identifier and protected-file
+access policy remain as before.
+
+On the same Mac, Computer Use exported a real authorization from a
+Developer ID signed candidate without selecting an installed app or IPA. After
+revoking helper access, the GUI decrypted an existing IPA with 18 encrypted
+images and 125,348 pages and opened the result in Finder. The same export
+decrypted a second existing IPA with 19 encrypted images and 53,692 pages using
+the ARM64 CLI. Both outputs passed all available plaintext page hashes and ZIP
+integrity checks. The isolated output and authorization data were cleaned
+afterward. Real reuse on Linux x86_64 remains open.
+
+Computer Use also exercised the native desktop at 900×650, including sign-in
+with a fixture verification code, version selection, download progress,
+settings, Library, manual and automatic offline decryption, and Finder reveal.
+The synthetic packages completed the actual offline decryption path with
+verified plaintext page hashes. A production-mode signed candidate passed the
+live public catalog search and imported the synthetic authorization with the
+helper disabled. See the
+[native GUI test record](GUI_TEST_MATRIX.md#single-page-decryption-and-native-desktop-checks-2026-11-30).
 
 ## Version 0.3.0 desktop and Homebrew release (2026-11-03)
 

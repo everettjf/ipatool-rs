@@ -98,7 +98,7 @@ impl DesktopWindow {
             self.fair.advanced = false;
         }
         self.fair.mode = mode;
-        if matches!(mode, FairMode::Authorization | FairMode::Setup) {
+        if mode == FairMode::Setup {
             self.refresh_authorization(cx);
         }
         self.fair_scroll.set_offset(Default::default());
@@ -158,16 +158,15 @@ impl DesktopWindow {
             }
             ArtifactKind::Model => {
                 if path.starts_with(self.session.directory().join("fairplay-models")) {
-                    self.set_fair_mode(FairMode::Saved, window, cx);
-                    self.refresh_saved_authorization(cx);
+                    self.set_fair_mode(FairMode::Decrypt, window, cx);
                 } else {
                     self.set_fair_mode(FairMode::Setup, window, cx);
                     self.fair.setup_step = 1;
                     self.fair.advanced = true;
-                    self.fair
-                        .model
-                        .update(cx, |input, cx| input.set_value(value, window, cx));
                 }
+                self.fair
+                    .model
+                    .update(cx, |input, cx| input.set_value(value, window, cx));
             }
             ArtifactKind::Report | ArtifactKind::Authorization => return,
         }
@@ -188,10 +187,11 @@ impl DesktopWindow {
     pub(super) fn prepare_ipa_decryption(
         &mut self,
         path: PathBuf,
+        completed: Option<u64>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if !path.is_file()
+        if (completed.is_none() && !path.is_file())
             || !path
                 .extension()
                 .is_some_and(|extension| extension.eq_ignore_ascii_case("ipa"))
@@ -202,17 +202,79 @@ impl DesktopWindow {
             );
             return;
         }
-        self.use_fairplay_artifact(ArtifactKind::Package, path, window, cx);
-        self.set_fair_mode(FairMode::Saved, window, cx);
-        self.refresh_saved_authorization(cx);
-        // A model selected for a different download must not be reused silently.
-        self.fair
-            .model
-            .update(cx, |input, cx| input.set_value("", window, cx));
-        self.show_notice(
-            "IPA selected. A saved model will be matched automatically.",
-            cx,
-        );
+        self.open_decryption_workflow(Some(path), window, cx);
+        if self
+            .workflow_task()
+            .is_none_or(|task| !task.state.is_active())
+        {
+            self.fair.workflow_task = completed;
+        }
+    }
+
+    pub(super) fn completed_download_decryption(&self, parent: u64, ipa: &Path) -> Option<u64> {
+        self.journal.tasks.iter().find(|task| {
+            task.parent_task == Some(parent)
+                && task.state == TaskState::Succeeded
+                && matches!(&task.request, JobRequest::FairPlay(FairPlayRequest::DecryptSaved { input, .. }) if input == ipa)
+                && task.outcome.as_ref().is_some_and(|outcome| outcome.artifacts.iter().any(
+                    |artifact| artifact.kind == ArtifactKind::DecryptedIpa && artifact.path.is_file()
+                ))
+        }).map(|task| task.id)
+    }
+
+    pub(super) fn set_workflow_ipa(
+        &mut self,
+        path: PathBuf,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.workflow_task().is_some_and(|task| {
+            !task.state.is_active()
+                && matches!(
+                    task.request,
+                    JobRequest::FairPlay(FairPlayRequest::DecryptSaved { .. })
+                )
+        }) {
+            self.fair.workflow_task = None;
+        }
+        self.fair.workflow_ipa = path;
+        for input in [&self.fair.workflow_output, &self.fair.workflow_report] {
+            input.update(cx, |field, cx| field.set_value("", window, cx));
+        }
+        cx.notify();
+    }
+
+    pub(super) fn workflow_task(&self) -> Option<&TaskRecord> {
+        let id = self.fair.workflow_task?;
+        self.journal.tasks.iter().find(|task| task.id == id)
+    }
+
+    pub(super) fn choose_workflow_ipa(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let prompt = cx.prompt_for_paths(PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: false,
+            prompt: Some("Choose an IPA".into()),
+        });
+        cx.spawn_in(window, async move |view, cx| {
+            if let Ok(Ok(Some(paths))) = prompt.await
+                && let Some(path) = paths.into_iter().next()
+            {
+                let _ = view.update_in(cx, |this, window, cx| {
+                    if this.page == Page::FairPlay && this.fair.mode == FairMode::Workflow {
+                        if path
+                            .extension()
+                            .is_some_and(|ext| ext.eq_ignore_ascii_case("ipa"))
+                        {
+                            this.set_workflow_ipa(path, window, cx);
+                        } else {
+                            this.show_notice("Choose a file with the .ipa extension.", cx);
+                        }
+                    }
+                });
+            }
+        })
+        .detach();
     }
 
     pub(super) fn search(&mut self, cx: &mut Context<Self>) {
@@ -311,9 +373,15 @@ impl DesktopWindow {
     }
 
     pub(super) fn load_library(&mut self, cx: &mut Context<Self>) {
-        if self.account.is_none() || self.account_busy() || self.account_form.verifying {
+        if self.account.is_none() || self.account_form.verifying || self.library_loading {
             return;
         }
+        if self.account_busy() {
+            self.library_load_pending = true;
+            cx.notify();
+            return;
+        }
+        self.library_load_pending = false;
         self.library_loading = true;
         self.library_error = None;
         let session = Arc::clone(&self.session);
@@ -647,7 +715,7 @@ impl DesktopWindow {
                                     cx.quit();
                                     return;
                                 }
-                                match result { Ok(()) => { this.account = None; this.library_apps.clear(); this.clear_secrets(window, cx); if this.quit_prompt_open { this.account_completion_deferred = true; } else { window.close_all_dialogs(cx); } this.show_notice("Local credentials removed. Downloaded files were kept.", cx); }, Err(error) => { this.account_form.error = Some(Failure::from_error(&error)); } }
+                                match result { Ok(()) => { this.account = None; this.library_load_pending = false; this.library_apps.clear(); this.clear_secrets(window, cx); if this.quit_prompt_open { this.account_completion_deferred = true; } else { window.close_all_dialogs(cx); } this.show_notice("Local credentials removed. Downloaded files were kept.", cx); }, Err(error) => { this.account_form.error = Some(Failure::from_error(&error)); } }
                                 cx.notify();
                             });
                         }).detach();
@@ -932,13 +1000,27 @@ impl DesktopWindow {
             }
         };
         let show_parameters = matches!(request, JobRequest::Download(_));
+        let inline = self.page == Page::FairPlay
+            && self.fair.mode == FairMode::Workflow
+            && matches!(
+                request,
+                JobRequest::FairPlay(
+                    FairPlayRequest::PrepareAuthorization { .. }
+                        | FairPlayRequest::DecryptSaved { .. }
+                )
+            );
         let mut task = TaskRecord::new(id, title, request, self.session.generation());
         task.account_identity = self.session.account_identity();
         task.decrypt_after_download =
             matches!(task.request, JobRequest::Download(_)) && self.preferences.auto_decrypt;
         self.journal.tasks.push(task);
-        self.selected_task = show_parameters.then_some(id);
-        self.page = Page::Downloads;
+        if inline {
+            self.fair.workflow_task = Some(id);
+            self.fair_scroll.set_offset(Default::default());
+        } else {
+            self.selected_task = show_parameters.then_some(id);
+            self.page = Page::Downloads;
+        }
         self.shell_focus.focus(window);
         self.persist_history();
         self.start_next(cx);
@@ -952,9 +1034,18 @@ impl DesktopWindow {
             || self.account_form.verifying
             || self.library_loading
             || self.version_operation.is_some()
-            || self.journal.needs_account_input()
-            || self.journal_error.is_some()
         {
+            return;
+        }
+        if self.page == Page::Library
+            && self.library_load_pending
+            && self.account.is_some()
+            && !self.account_busy()
+        {
+            self.load_library(cx);
+            return;
+        }
+        if self.journal.needs_account_input() || self.journal_error.is_some() {
             return;
         }
         let Some(task) = self
@@ -1181,6 +1272,12 @@ impl DesktopWindow {
             &request,
             FairPlayRequest::PrepareAuthorization { import: None }
         );
+        if self
+            .workflow_task()
+            .is_some_and(|task| !task.state.is_active())
+        {
+            self.fair.workflow_task = None;
+        }
         let mut fields = Vec::new();
         for input in [
             &self.fair.authorization_file,
@@ -1206,7 +1303,7 @@ impl DesktopWindow {
         }
         match request {
             FairPlayRequest::PrepareAuthorization { import } => {
-                self.open_authorization_setup(None, window, cx);
+                self.open_decryption_workflow(None, window, cx);
                 if let Some(input) = import {
                     fields.push((self.fair.authorization_file.clone(), path(Some(input))));
                 }
@@ -1245,11 +1342,12 @@ impl DesktopWindow {
                 output,
                 report,
             } => {
-                self.set_fair_mode(FairMode::Saved, window, cx);
+                self.set_fair_mode(FairMode::Workflow, window, cx);
+                self.refresh_saved_authorization(cx);
+                self.set_workflow_ipa(input, window, cx);
                 fields.extend([
-                    (self.fair.input.clone(), path(Some(input))),
-                    (self.fair.output.clone(), path(output)),
-                    (self.fair.report.clone(), path(report)),
+                    (self.fair.workflow_output.clone(), path(output)),
+                    (self.fair.workflow_report.clone(), path(report)),
                 ]);
             }
             FairPlayRequest::Inspect {
@@ -1350,6 +1448,12 @@ impl DesktopWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self
+            .workflow_task()
+            .is_some_and(|task| task.state.is_active())
+        {
+            return;
+        }
         let import = PathBuf::from(self.fair.authorization_file.read(cx).value().trim());
         if !import.is_file() {
             self.show_notice("Choose an exported FairPlay authorization file.", cx);
@@ -1358,6 +1462,26 @@ impl DesktopWindow {
         let request = FairPlayRequest::PrepareAuthorization {
             import: Some(import),
         };
+        self.enqueue(
+            request.label().to_owned(),
+            JobRequest::FairPlay(request),
+            window,
+            cx,
+        );
+    }
+
+    pub(super) fn export_workflow_authorization(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self
+            .workflow_task()
+            .is_some_and(|task| task.state.is_active())
+        {
+            return;
+        }
+        let request = FairPlayRequest::PrepareAuthorization { import: None };
         self.enqueue(
             request.label().to_owned(),
             JobRequest::FairPlay(request),
@@ -1382,7 +1506,6 @@ impl DesktopWindow {
             return;
         }
         let request = match self.fair.mode {
-            FairMode::Authorization => FairPlayRequest::PrepareAuthorization { import: None },
             FairMode::Setup => {
                 if self.fair.setup_step != 2 {
                     return;
@@ -1402,16 +1525,22 @@ impl DesktopWindow {
                 }
                 FairPlayRequest::Setup(Box::new(request))
             }
-            FairMode::Saved => {
-                let input = path(&self.fair.input);
+            FairMode::Workflow => {
+                if self
+                    .workflow_task()
+                    .is_some_and(|task| task.state.is_active())
+                {
+                    return;
+                }
+                let input = self.fair.workflow_ipa.clone();
                 if !input.is_file() {
                     self.show_notice("Choose a downloaded IPA first.", cx);
                     return;
                 }
                 FairPlayRequest::DecryptSaved {
                     input,
-                    output: optional(&self.fair.output),
-                    report: optional(&self.fair.report),
+                    output: optional(&self.fair.workflow_output),
+                    report: optional(&self.fair.workflow_report),
                 }
             }
             FairMode::Inspect => FairPlayRequest::Inspect {

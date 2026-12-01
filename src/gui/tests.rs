@@ -30,10 +30,11 @@ struct FixtureSession {
     account_country: Mutex<String>,
     jobs: Mutex<Vec<JobRequest>>,
     expire_next_job: AtomicBool,
-    managed_models_ready: AtomicBool,
+    exported_authorization_ready: AtomicBool,
     authorization: Mutex<ipatool_authorization::Status>,
     authorization_calls: Mutex<Vec<&'static str>>,
     authorization_denied: AtomicBool,
+    export_requires_approval: AtomicBool,
 }
 
 impl FixtureSession {
@@ -47,10 +48,11 @@ impl FixtureSession {
             account_country: Mutex::new("US".into()),
             jobs: Mutex::new(Vec::new()),
             expire_next_job: AtomicBool::new(false),
-            managed_models_ready: AtomicBool::new(false),
+            exported_authorization_ready: AtomicBool::new(false),
             authorization: Mutex::new(ipatool_authorization::Status::Unsupported),
             authorization_calls: Mutex::new(Vec::new()),
             authorization_denied: AtomicBool::new(false),
+            export_requires_approval: AtomicBool::new(false),
         }
     }
     fn account() -> AccountView {
@@ -99,7 +101,7 @@ impl DesktopSession for FixtureSession {
         Ok(())
     }
     fn has_saved_fairplay_authorization(&self) -> Result<bool> {
-        Ok(self.managed_models_ready.load(Ordering::SeqCst))
+        Ok(self.exported_authorization_ready.load(Ordering::SeqCst))
     }
     fn catalog(&self, query: &ipatool_rs::application::catalog::Query) -> Result<Vec<CatalogApp>> {
         self.catalogs.lock().unwrap().push(query.clone());
@@ -171,20 +173,40 @@ impl DesktopSession for FixtureSession {
         if matches!(request, JobRequest::Download(_)) {
             assert_eq!(generation, self.generation());
         }
-        let managed_setup = matches!(
+        use super::FairPlayRequest;
+        let export = matches!(
             request,
-            JobRequest::FairPlay(
-                super::FairPlayRequest::Setup(_)
-                    | super::FairPlayRequest::PrepareAuthorization { .. }
-            )
+            JobRequest::FairPlay(FairPlayRequest::PrepareAuthorization { import: None })
         );
+        let prepare = matches!(
+            request,
+            JobRequest::FairPlay(FairPlayRequest::PrepareAuthorization { .. })
+        );
+        let managed_setup = matches!(request, JobRequest::FairPlay(FairPlayRequest::Setup(_)));
         let saved = matches!(
             request,
             JobRequest::FairPlay(super::FairPlayRequest::DecryptSaved { .. })
         );
         self.jobs.lock().unwrap().push(request);
+        if export
+            && self.export_requires_approval.load(Ordering::SeqCst)
+            && self.authorization_status() != ipatool_authorization::Status::Enabled
+        {
+            return Err(ipatool_authorization::Problem::ApprovalRequired.into());
+        }
+        if prepare {
+            self.exported_authorization_ready
+                .store(true, Ordering::SeqCst);
+            return Ok(JobOutcome {
+                summary: "Synthetic authorization saved".into(),
+                artifacts: vec![Artifact {
+                    kind: ArtifactKind::Authorization,
+                    path: self.directory.join("fairplay/authorization.fpauth"),
+                }],
+                details: None,
+            });
+        }
         if managed_setup {
-            self.managed_models_ready.store(true, Ordering::SeqCst);
             return Ok(JobOutcome {
                 summary: "Synthetic preparation finished".into(),
                 artifacts: vec![Artifact {
@@ -194,8 +216,8 @@ impl DesktopSession for FixtureSession {
                 details: None,
             });
         }
-        if saved && !self.managed_models_ready.load(Ordering::SeqCst) {
-            return Err(ipatool_rs::application::fairplay_setup::ModelProblem::Missing.into());
+        if saved && !self.exported_authorization_ready.load(Ordering::SeqCst) {
+            return Err(ipatool_rs::fairplay_authorization::AuthorizationProblem::Missing.into());
         }
         if self.expire_next_job.swap(false, Ordering::SeqCst) {
             return Err(ipatool_rs::store_purchase::PasswordTokenExpired.into());
@@ -518,39 +540,128 @@ fn narrow_account_error_keeps_both_footer_actions_inside_the_window(cx: &mut Tes
 }
 
 #[gpui::test]
-fn first_time_authorization_exports_without_selecting_any_application_or_ipa(
-    cx: &mut TestAppContext,
-) {
-    let (_directory, view, session, mut cx) = setup(cx);
-    cx.update(|_, cx| {
+fn first_time_authorization_exports_then_decrypts_on_the_same_page(cx: &mut TestAppContext) {
+    let (directory, view, session, mut cx) = setup(cx);
+    let ipa = directory.path().join("fixture.ipa");
+    std::fs::write(&ipa, b"fixture").unwrap();
+    cx.update(|window, cx| {
         view.update(cx, |this, cx| {
-            this.page = Page::FairPlay;
-            cx.notify();
+            this.open_decryption_workflow(None, window, cx);
         });
     });
     let size = gpui::size(gpui::px(900.), gpui::px(650.));
+    cx.run_until_parked();
     cx.draw(Default::default(), size, |window, _| {
         window.root::<Root>().unwrap().unwrap().into_any_element()
     });
-    let prepare = cx.debug_bounds("fairplay-start-setup").unwrap();
-    cx.simulate_click(prepare.center(), Default::default());
-    cx.run_until_parked();
     assert!(session.jobs.lock().unwrap().is_empty());
     assert!(session.authorization_calls.lock().unwrap().is_empty());
-    cx.draw(Default::default(), size, |window, _| {
-        window.root::<Root>().unwrap().unwrap().into_any_element()
-    });
     assert!(cx.debug_bounds("fairplay-import-authorization").is_none());
     let submit = cx.debug_bounds("fairplay-submit").unwrap();
     cx.simulate_click(submit.center(), Default::default());
     cx.run_until_parked();
-    let jobs = session.jobs.lock().unwrap();
-    assert!(matches!(
-        jobs.as_slice(),
-        [JobRequest::FairPlay(
-            super::FairPlayRequest::PrepareAuthorization { import: None }
-        )]
-    ));
+    cx.draw(Default::default(), size, |window, _| {
+        window.root::<Root>().unwrap().unwrap().into_any_element()
+    });
+    assert!(cx.debug_bounds("fairplay-choose-ipa").is_some());
+    cx.update(|window, cx| {
+        view.update(cx, |this, cx| {
+            assert!(this.page == Page::FairPlay);
+            assert_eq!(this.workflow_task().unwrap().state, TaskState::Succeeded);
+            this.set_workflow_ipa(ipa.clone(), window, cx);
+        });
+    });
+    cx.draw(Default::default(), size, |window, _| {
+        window.root::<Root>().unwrap().unwrap().into_any_element()
+    });
+    let decrypt = cx.debug_bounds("fairplay-submit").unwrap();
+    cx.simulate_click(decrypt.center(), Default::default());
+    cx.run_until_parked();
+    cx.update(|_, cx| {
+        view.update(cx, |this, _| {
+            assert!(this.page == Page::FairPlay);
+            let task = this.workflow_task().unwrap();
+            assert_eq!(task.state, TaskState::Succeeded);
+            assert_eq!(
+                task.outcome.as_ref().unwrap().artifacts[0].kind,
+                ArtifactKind::DecryptedIpa
+            );
+        });
+    });
+    cx.draw(Default::default(), size, |window, _| {
+        window.root::<Root>().unwrap().unwrap().into_any_element()
+    });
+    assert!(cx.debug_bounds("fairplay-workflow-result").is_some());
+    assert!(cx.debug_bounds("fairplay-choose-ipa").is_some());
+    assert!(matches!(session.jobs.lock().unwrap().as_slice(), [
+        JobRequest::FairPlay(super::FairPlayRequest::PrepareAuthorization { import: None }),
+        JobRequest::FairPlay(super::FairPlayRequest::DecryptSaved { input, .. }),
+    ] if input == &ipa));
+}
+
+#[gpui::test]
+fn permissions_keep_the_selected_ipa_until_export_succeeds(cx: &mut TestAppContext) {
+    use ipatool_authorization::Status;
+    let (directory, view, session, mut cx) = setup(cx);
+    let ipa = directory.path().join("fixture.ipa");
+    std::fs::write(&ipa, b"fixture").unwrap();
+    *session.authorization.lock().unwrap() = Status::NotRegistered;
+    session
+        .export_requires_approval
+        .store(true, Ordering::SeqCst);
+    cx.update(|window, cx| {
+        view.update(cx, |this, cx| {
+            this.prepare_ipa_decryption(ipa.clone(), None, window, cx);
+        });
+    });
+    cx.run_until_parked();
+    let size = gpui::size(gpui::px(900.), gpui::px(650.));
+    for selector in [
+        "fairplay-submit",
+        "fairplay-allow-access",
+        "fairplay-open-settings",
+    ] {
+        cx.draw(Default::default(), size, |window, _| {
+            window.root::<Root>().unwrap().unwrap().into_any_element()
+        });
+        let button = cx.debug_bounds(selector).unwrap();
+        cx.simulate_click(button.center(), Default::default());
+        cx.run_until_parked();
+    }
+    assert_eq!(
+        *session.authorization_calls.lock().unwrap(),
+        ["register", "settings"]
+    );
+    assert_eq!(session.jobs.lock().unwrap().len(), 1);
+    *session.authorization.lock().unwrap() = Status::Enabled;
+    cx.update(|_, cx| {
+        view.update(cx, |this, cx| {
+            assert!(matches!(this.fair.saved_authorization, Some(Ok(false))));
+            this.refresh_authorization(cx);
+        });
+    });
+    cx.run_until_parked();
+    cx.draw(Default::default(), size, |window, _| {
+        window.root::<Root>().unwrap().unwrap().into_any_element()
+    });
+    let export = cx.debug_bounds("fairplay-submit").unwrap();
+    cx.simulate_click(export.center(), Default::default());
+    cx.run_until_parked();
+    cx.update(|_, cx| {
+        view.update(cx, |this, _| {
+            assert!(this.page == Page::FairPlay);
+            assert!(matches!(this.fair.saved_authorization, Some(Ok(true))));
+            assert_eq!(this.fair.workflow_ipa, ipa);
+        });
+    });
+    cx.draw(Default::default(), size, |window, _| {
+        window.root::<Root>().unwrap().unwrap().into_any_element()
+    });
+    let decrypt = cx.debug_bounds("fairplay-submit").unwrap();
+    cx.simulate_click(decrypt.center(), Default::default());
+    cx.run_until_parked();
+    assert!(matches!(session.jobs.lock().unwrap().last(),
+        Some(JobRequest::FairPlay(super::FairPlayRequest::DecryptSaved { input, .. })) if input == &ipa));
 }
 
 #[gpui::test]
@@ -564,7 +675,7 @@ fn authorization_import_has_a_separate_advanced_action_and_restores_its_file(
     cx.simulate_resize(size);
     cx.update(|window, cx| {
         view.update(cx, |this, cx| {
-            this.open_authorization_setup(None, window, cx)
+            this.open_decryption_workflow(None, window, cx)
         });
     });
     cx.draw(Default::default(), size, |window, _| {
@@ -614,15 +725,12 @@ fn authorization_import_has_a_separate_advanced_action_and_restores_its_file(
     cx.draw(Default::default(), size, |window, _| {
         window.root::<Root>().unwrap().unwrap().into_any_element()
     });
-    let export = cx.debug_bounds("fairplay-submit").unwrap();
-    cx.simulate_click(export.center(), Default::default());
-    cx.run_until_parked();
+    assert!(cx.debug_bounds("fairplay-choose-ipa").is_some());
     assert!(matches!(
         session.jobs.lock().unwrap().as_slice(),
-        [
-            JobRequest::FairPlay(super::FairPlayRequest::PrepareAuthorization { import: Some(_) }),
-            JobRequest::FairPlay(super::FairPlayRequest::PrepareAuthorization { import: None })
-        ]
+        [JobRequest::FairPlay(
+            super::FairPlayRequest::PrepareAuthorization { import: Some(_) }
+        )]
     ));
 }
 
@@ -655,7 +763,7 @@ fn first_time_model_wizard_reviews_before_starting_and_keeps_narrow_actions_visi
         cx.update(|window, cx| {
             view.update(cx, |this, cx| {
                 assert_eq!(this.fair.setup_step, step);
-                assert!(!this.fair.advanced && !this.fair.tools);
+                assert!(!this.fair.advanced);
                 if step == 1 {
                     this.setup_next(cx);
                     assert_eq!(
@@ -678,10 +786,10 @@ fn first_time_model_wizard_reviews_before_starting_and_keeps_narrow_actions_visi
             assert!(this.page == Page::Downloads);
             assert_eq!(this.journal.tasks.len(), 1);
             assert_eq!(this.journal.tasks[0].state, TaskState::Succeeded);
-            assert!(matches!(this.fair.saved_authorization, Some(Ok(true))));
+            assert!(matches!(this.fair.saved_authorization, Some(Ok(false))));
             let artifact = this.journal.tasks[0].outcome.as_ref().unwrap().artifacts[0].clone();
             this.use_fairplay_artifact(artifact.kind, artifact.path, window, cx);
-            assert!(this.fair.mode == super::FairMode::Saved);
+            assert!(this.fair.mode == super::FairMode::Decrypt);
         })
     });
     let jobs = session.jobs.lock().unwrap();
@@ -727,7 +835,9 @@ fn local_authorization_needs_an_explicit_action_and_never_starts_private_prepara
     });
     visual.run_until_parked();
     assert!(session.jobs.lock().unwrap().is_empty());
-    session.managed_models_ready.store(true, Ordering::SeqCst);
+    session
+        .exported_authorization_ready
+        .store(true, Ordering::SeqCst);
     visual.update(|_, cx| {
         view.update(cx, |this, cx| {
             assert_eq!(this.fair.authorization, Some(Status::Enabled));
@@ -735,7 +845,7 @@ fn local_authorization_needs_an_explicit_action_and_never_starts_private_prepara
         });
     });
     visual.run_until_parked();
-    assert!(session.managed_models_ready.load(Ordering::SeqCst));
+    assert!(session.exported_authorization_ready.load(Ordering::SeqCst));
     session.authorization_denied.store(true, Ordering::SeqCst);
     visual.update(|_, cx| {
         view.update(cx, |this, cx| this.change_authorization(false, cx));
@@ -765,7 +875,9 @@ fn automatic_decryption_is_a_separate_idempotent_snapshot_and_restart_never_repl
     cx: &mut TestAppContext,
 ) {
     let (directory, view, session, mut visual) = setup(cx);
-    session.managed_models_ready.store(true, Ordering::SeqCst);
+    session
+        .exported_authorization_ready
+        .store(true, Ordering::SeqCst);
     visual.update(|window, cx| {
         view.update(cx, |this, cx| {
             this.account = Some(FixtureSession::account());
@@ -1263,7 +1375,7 @@ fn downloaded_ipa_opens_decryption_without_reusing_a_model_or_starting_work(
             });
             this.journal.tasks.push(task);
             this.page = Page::Downloads;
-            for field in [&this.fair.model, &this.fair.output, &this.fair.report] {
+            for field in [&this.fair.workflow_output, &this.fair.workflow_report] {
                 field.update(cx, |input, cx| {
                     input.set_value("previous-selection", window, cx)
                 });
@@ -1288,14 +1400,10 @@ fn downloaded_ipa_opens_decryption_without_reusing_a_model_or_starting_work(
     cx.update(|window, cx| {
         view.update(cx, |this, cx| {
             assert!(this.page == Page::FairPlay);
-            assert!(this.fair.mode == super::FairMode::Saved);
-            assert_eq!(
-                this.fair.input.read(cx).value().as_str(),
-                ipa.to_str().unwrap()
-            );
-            assert!(this.fair.model.read(cx).value().is_empty());
-            assert!(this.fair.output.read(cx).value().is_empty());
-            assert!(this.fair.report.read(cx).value().is_empty());
+            assert!(this.fair.mode == super::FairMode::Workflow);
+            assert_eq!(this.fair.workflow_ipa, ipa);
+            assert!(this.fair.workflow_output.read(cx).value().is_empty());
+            assert!(this.fair.workflow_report.read(cx).value().is_empty());
             assert_eq!(this.journal.tasks.len(), 1);
             assert!(session.jobs.lock().unwrap().is_empty());
             this.submit_fairplay(window, cx);
@@ -1307,6 +1415,50 @@ fn downloaded_ipa_opens_decryption_without_reusing_a_model_or_starting_work(
         matches!(&jobs[..], [JobRequest::FairPlay(super::FairPlayRequest::DecryptSaved { input, output: None, report: None })] if input == &ipa)
     );
     assert_eq!(std::fs::read(&ipa).unwrap(), b"synthetic IPA");
+}
+
+#[gpui::test]
+fn already_decrypted_download_opens_the_matching_result(cx: &mut TestAppContext) {
+    let (directory, view, session, mut cx) = setup(cx);
+    let ipa = directory.path().join("downloaded.ipa");
+    let decrypted = directory.path().join("downloaded.decrypted.ipa");
+    std::fs::write(&ipa, b"synthetic IPA").unwrap();
+    std::fs::write(&decrypted, b"synthetic output").unwrap();
+    cx.update(|window, cx| {
+        view.update(cx, |this, cx| {
+            let mut task = TaskRecord::new(
+                2,
+                "Fixture decryption".into(),
+                JobRequest::FairPlay(super::FairPlayRequest::DecryptSaved {
+                    input: ipa.clone(),
+                    output: None,
+                    report: None,
+                }),
+                1,
+            );
+            task.parent_task = Some(1);
+            task.finish(Ok(JobOutcome {
+                summary: "Synthetic decryption".into(),
+                artifacts: vec![Artifact {
+                    kind: ArtifactKind::DecryptedIpa,
+                    path: decrypted.clone(),
+                }],
+                details: None,
+            }));
+            this.journal.tasks.push(task);
+            let completed = this.completed_download_decryption(1, &ipa);
+            assert_eq!(completed, Some(2));
+            assert_eq!(this.completed_download_decryption(3, &ipa), None);
+            std::fs::remove_file(&ipa).unwrap();
+            this.prepare_ipa_decryption(ipa.clone(), completed, window, cx);
+            assert!(this.page == Page::FairPlay);
+            assert_eq!(this.fair.workflow_ipa, ipa);
+            assert_eq!(this.workflow_task().unwrap().id, 2);
+            std::fs::remove_file(&decrypted).unwrap();
+            assert_eq!(this.completed_download_decryption(1, &ipa), None);
+        });
+    });
+    assert!(session.jobs.lock().unwrap().is_empty());
 }
 
 #[gpui::test]
@@ -1857,6 +2009,44 @@ fn library_filter_keeps_details_and_download_selection_on_visible_apps(cx: &mut 
             })
         });
     }
+}
+
+#[gpui::test]
+fn library_opened_during_a_job_loads_when_the_job_finishes(cx: &mut TestAppContext) {
+    let (_directory, view, session, mut cx) = setup(cx);
+    cx.update(|_, cx| {
+        view.update(cx, |this, cx| {
+            this.account = Some(FixtureSession::account());
+            this.page = Page::Library;
+            this.active = Some((
+                1,
+                Operation::default(),
+                Arc::new(Mutex::new(Progress {
+                    stage: Stage::Downloading,
+                    completed: 1,
+                    total: Some(2),
+                })),
+            ));
+            this.load_library(cx);
+            assert!(this.library_load_pending);
+            assert!(!this.library_loading);
+            this.active = None;
+            this.start_next(cx);
+            assert!(this.library_loading);
+            assert!(!this.library_load_pending);
+        });
+    });
+    cx.run_until_parked();
+    cx.update(|_, cx| {
+        view.update(cx, |this, _| {
+            assert!(!this.library_loading);
+            assert_eq!(this.library_apps[0].id, FixtureSession::app().id);
+        })
+    });
+    assert_eq!(
+        *session.purchases.lock().unwrap(),
+        [(1, Some(Platform::Iphone))]
+    );
 }
 
 #[gpui::test]

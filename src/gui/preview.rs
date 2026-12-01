@@ -102,6 +102,9 @@ impl DesktopSession for PreviewSession {
     fn is_fixture(&self) -> bool {
         true
     }
+    fn has_saved_fairplay_authorization(&self) -> Result<bool> {
+        ipatool_rs::fairplay_authorization::saved_available(&self.directory)
+    }
     fn directory(&self) -> &Path {
         &self.directory
     }
@@ -180,12 +183,28 @@ impl DesktopSession for PreviewSession {
                 }
                 let directory = tempfile::Builder::new().prefix("fixture-job-").tempdir_in(self.directory.join("fixture-output"))?;
                 let path = directory.path().join("fixture.ipa");
-                operation::publish(|| write_fixture_package(&path))?;
+                let encrypted = self.directory.join("fixture-input/encrypted.ipa");
+                let summary = if encrypted.is_file() {
+                    operation::publish(|| Ok(std::fs::copy(&encrypted, &path)?))?;
+                    "Synthetic encrypted IPA downloaded."
+                } else {
+                    operation::publish(|| write_fixture_package(&path))?;
+                    "Fixture ZIP published. It is synthetic and contains no encrypted account package."
+                };
                 let _ = directory.keep();
-                Ok(JobOutcome { summary: "Fixture ZIP published. It is synthetic and contains no encrypted account package.".into(), artifacts: vec![Artifact { kind: ArtifactKind::Package, path }], details: None })
+                Ok(JobOutcome { summary: summary.into(), artifacts: vec![Artifact { kind: ArtifactKind::Package, path }], details: None })
             }
             JobRequest::FairPlay(request @ FairPlayRequest::Inspect { .. }) => ipatool_rs::application::fairplay::execute(request),
-            JobRequest::FairPlay(FairPlayRequest::DecryptSaved { .. }) => Err(ipatool_rs::application::fairplay_setup::ModelProblem::Missing.into()),
+            JobRequest::FairPlay(FairPlayRequest::PrepareAuthorization { import }) => {
+                let fixture_export = self.directory.join("fixture-input/authorization.fpauth");
+                ipatool_rs::application::fairplay::execute_in(
+                    FairPlayRequest::PrepareAuthorization { import: Some(import.unwrap_or(fixture_export)) },
+                    &self.directory,
+                )
+            }
+            JobRequest::FairPlay(request @ FairPlayRequest::DecryptSaved { .. }) => {
+                ipatool_rs::application::fairplay::execute_in(request, &self.directory)
+            }
             JobRequest::FairPlay(_) => bail!("fixture preview does not run private FairPlay processing"),
         })
     }

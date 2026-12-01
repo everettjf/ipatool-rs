@@ -188,7 +188,7 @@ fn inspection_next_action(action: &str) -> (&str, Option<FairMode>) {
         ),
     }
 }
-fn failure_view(failure: &Failure, cx: &App) -> Div {
+pub(super) fn failure_view(failure: &Failure, cx: &App) -> Div {
     let color = if matches!(
         failure.kind,
         FailureKind::VerificationRequired | FailureKind::UnlockRequired | FailureKind::Cancelled
@@ -680,11 +680,23 @@ impl DesktopWindow {
                 view.child(failure_view(error, cx))
             })
             .when(self.library_apps.is_empty(), |view| {
-                view.child(empty(
-                    "No purchases loaded",
-                    "Refresh your library or try another offer platform in Explore.",
-                    cx,
-                ))
+                let (title, detail) = if self.library_loading {
+                    (
+                        "Loading purchases…",
+                        "Your purchased applications will appear here.",
+                    )
+                } else if self.library_load_pending {
+                    (
+                        "Waiting to load purchases",
+                        "The Library will load after the current operation.",
+                    )
+                } else {
+                    (
+                        "No purchases loaded",
+                        "Refresh your library or try another offer platform in Explore.",
+                    )
+                };
+                view.child(empty(title, detail, cx))
             })
             .when(!self.library_apps.is_empty(), |view| {
                 view.child(
@@ -1175,12 +1187,14 @@ impl DesktopWindow {
                                                         },
                                                     )
                                                     .when(artifact.kind == ArtifactKind::Package && path.extension().is_some_and(|extension| extension.eq_ignore_ascii_case("ipa")), |row| {
+                                                        let completed = self.completed_download_decryption(id, &decrypt_path);
                                                         row.child(Button::new(("decrypt-ipa", index))
                                                             .small()
-                                                            .label("Decrypt IPA...")
+                                                            .label(if completed.is_some() { "View decryption result" } else { "Decrypt IPA..." })
                                                             .debug_selector(move || format!("decrypt-ipa-{id}-{index}"))
                                                             .on_click(cx.listener(move |this, _, window, cx| {
-                                                                this.prepare_ipa_decryption(decrypt_path.clone(), window, cx);
+                                                                let completed = this.completed_download_decryption(id, &decrypt_path);
+                                                                this.prepare_ipa_decryption(decrypt_path.clone(), completed, window, cx);
                                                             })))
                                                     })
                                             },
@@ -1192,7 +1206,7 @@ impl DesktopWindow {
                                 if failure.kind == FailureKind::ModelRequired && let JobRequest::FairPlay(FairPlayRequest::DecryptSaved { input, .. }) = &request {
                                     let input = input.clone();
                                     card = card.child(h_flex().child(Button::new(("prepare-model", id as usize)).label("Prepare authorization")
-                                        .on_click(cx.listener(move |this, _, window, cx| this.open_authorization_setup(Some(input.clone()), window, cx)))));
+                                        .on_click(cx.listener(move |this, _, window, cx| this.open_decryption_workflow(Some(input.clone()), window, cx)))));
                                 }
                             }
                             let mut buttons = h_flex().gap_2().flex_wrap().child(
@@ -1335,11 +1349,10 @@ impl DesktopWindow {
     }
 
     pub(super) fn fairplay_view(&self, cx: &mut Context<Self>) -> AnyElement {
-        if matches!(
-            self.fair.mode,
-            FairMode::Authorization | FairMode::Setup | FairMode::Saved
-        ) {
-            return self.fairplay_guided_view(cx);
+        match self.fair.mode {
+            FairMode::Workflow => return self.fairplay_workflow_view(cx),
+            FairMode::Setup => return self.fairplay_sample_view(cx),
+            _ => {}
         }
         let mode = self.fair.mode;
         let guide = fairplay_ui::guide(mode);
@@ -1384,7 +1397,7 @@ impl DesktopWindow {
             )
             .child(div().child("Choose your files"));
         match mode {
-            FairMode::Authorization | FairMode::Setup | FairMode::Saved => {}
+            FairMode::Setup | FairMode::Workflow => {}
             FairMode::Inspect => {
                 form = form
                     .child(self.guided_path("Downloaded IPA", "Start with the .ipa from Downloads. If you only have a materials folder, you can leave this blank.", &self.fair.input, false, false, cx))
@@ -1533,7 +1546,7 @@ impl DesktopWindow {
             .child(
                 v_flex().p_4().gap_2().border_b_1()
                     .border_color(cx.theme().border)
-                    .child(Button::new("guided-fairplay").small().label("Back to automatic decryption").on_click(cx.listener(|this, _, window, cx| { this.set_fair_mode(FairMode::Saved, window, cx); this.refresh_saved_authorization(cx); })))
+                    .child(Button::new("guided-fairplay").small().label("Back to automatic decryption").on_click(cx.listener(|this, _, window, cx| { this.set_fair_mode(FairMode::Workflow, window, cx); this.refresh_saved_authorization(cx); })))
                     .child(controls)
                     .child(muted("Advanced tools. Start at step 1. Already have collected materials or a model? Skip to step 3 or 4.", cx).text_sm()),
             )

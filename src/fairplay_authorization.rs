@@ -429,6 +429,45 @@ mod tests {
         plaintexts
     }
 
+    fn reference_licenses(controls: &[Control]) -> Vec<(&[u8], [u8; 16])> {
+        controls
+            .iter()
+            .map(|control| {
+                let recovered =
+                    fairplay_current::recover(&control.container, &control.hardware, &control.sinf)
+                        .unwrap();
+                let key = crate::fairplay_key::CurrentSinfModel::parse(&recovered.model)
+                    .unwrap()
+                    .logical_key(&control.sinf)
+                    .unwrap();
+                (control.sinf.as_slice(), key)
+            })
+            .collect()
+    }
+
+    #[test]
+    #[ignore = "writes synthetic assets for a native desktop test run"]
+    fn write_desktop_authorization_fixture() {
+        use std::os::unix::fs::DirBuilderExt;
+
+        let output = PathBuf::from(std::env::var_os("IPATOOL_GUI_FIXTURE_OUTPUT").unwrap());
+        assert!(output.is_absolute());
+        fs::DirBuilder::new().mode(0o700).create(&output).unwrap();
+        let controls = controls();
+        let (first, second) = (&controls[0], &controls[1]);
+        assert_eq!(first.hardware, second.hardware);
+        export_snapshot(
+            &output.join("authorization.fpauth"),
+            &first.hardware,
+            &snapshot(&[&first.container, &second.container]),
+        )
+        .unwrap();
+        make_ipa(
+            &output.join("encrypted.ipa"),
+            &reference_licenses(&controls),
+        );
+    }
+
     #[test]
     fn offline_authorization_prepares_without_an_app_and_decrypts_independent_licenses() {
         let directory = private_tempdir();
@@ -460,20 +499,7 @@ mod tests {
         assert!(!state.path().join("fairplay-models").exists());
 
         let input = directory.path().join("sample.ipa");
-        let licenses: Vec<_> = controls
-            .iter()
-            .map(|control| {
-                let recovered =
-                    fairplay_current::recover(&control.container, &control.hardware, &control.sinf)
-                        .unwrap();
-                let key = crate::fairplay_key::CurrentSinfModel::parse(&recovered.model)
-                    .unwrap()
-                    .logical_key(&control.sinf)
-                    .unwrap();
-                (control.sinf.as_slice(), key)
-            })
-            .collect();
-        let expected = make_ipa(&input, &licenses);
+        let expected = make_ipa(&input, &reference_licenses(&controls));
         let original = fs::read(&input).unwrap();
         let outcome = execute_in(
             FairPlayRequest::DecryptSaved {

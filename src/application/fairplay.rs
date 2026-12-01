@@ -311,22 +311,6 @@ pub fn execute_in(
             report,
         } => {
             let authorization = fairplay_authorization::saved_path(state_directory);
-            if std::fs::symlink_metadata(&authorization)
-                .is_err_and(|error| error.kind() == std::io::ErrorKind::NotFound)
-            {
-                return store
-                    .decrypt_saved(&input, output.as_deref(), report.as_deref())
-                    .map_err(|error| {
-                        if matches!(
-                            error.downcast_ref(),
-                            Some(super::fairplay_setup::ModelProblem::Missing)
-                        ) {
-                            fairplay_authorization::AuthorizationProblem::Missing.into()
-                        } else {
-                            error
-                        }
-                    });
-            }
             let output = output.unwrap_or_else(|| input.with_extension("decrypted.ipa"));
             let report = report.unwrap_or_else(|| input.with_extension("decrypted.json"));
             let result = decrypt_ipa_with_authorization(
