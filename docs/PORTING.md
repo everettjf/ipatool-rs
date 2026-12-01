@@ -98,6 +98,13 @@ signature and entitlement checks, reported version 0.3.3, and completed a live
 public search. Controlled private export and decryption evidence is recorded
 above. Real account and private portable workflows remain open.
 
+The [Homebrew tap update](https://github.com/everettjf/homebrew-tap/commit/8d0917e096a1ca223e9c1c61ee1a18508e946d45)
+passed style, strict online audits, CLI upgrade and `brew test`. The
+installed CLI passed signature and public-search checks. The Homebrew
+desktop and helper matched the released ZIP and passed signatures, stapler
+and Gatekeeper. The [project website](https://asp.run/ipatool-rs/) links to
+the verified public release and desktop ZIP.
+
 ## Version 0.3.0 desktop and Homebrew release (2026-11-03)
 
 [PR #7](https://github.com/everettjf/ipatool-rs/pull/7) was merged into `main`.
