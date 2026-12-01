@@ -46,8 +46,8 @@ pub trait DesktopSession: Send + Sync {
     fn open_authorization_settings(&self) -> Result<()> {
         anyhow::bail!(ipatool_authorization::Problem::Unsupported)
     }
-    fn saved_model_count(&self) -> Result<usize> {
-        Ok(0)
+    fn has_saved_fairplay_authorization(&self) -> Result<bool> {
+        Ok(false)
     }
     fn is_fixture(&self) -> bool {
         false
@@ -286,8 +286,11 @@ impl DesktopSession for Session {
     fn open_authorization_settings(&self) -> Result<()> {
         Ok(ipatool_authorization::open_settings()?)
     }
-    fn saved_model_count(&self) -> Result<usize> {
-        ipatool_rs::application::fairplay_setup::SavedModels::new(&self.directory).count()
+    fn has_saved_fairplay_authorization(&self) -> Result<bool> {
+        if ipatool_rs::fairplay_authorization::saved_available(&self.directory)? {
+            return Ok(true);
+        }
+        Ok(ipatool_rs::application::fairplay_setup::SavedModels::new(&self.directory).count()? > 0)
     }
     fn catalog(
         &self,

@@ -1,4 +1,4 @@
-//! Apply a local enrollment model to all encrypted Mach-O images in an IPA.
+//! Resolve local FairPlay licenses and decrypt all encrypted Mach-O images in an IPA.
 
 use std::{
     collections::{BTreeMap, BTreeSet, HashSet},
@@ -15,8 +15,10 @@ use zip::{ZipArchive, ZipWriter, read::ZipFile, write::FullFileOptions};
 
 use crate::{
     fairplay::{
-        EnrollmentModelDiagnostic, inspect_model_path, inspect_model_registry, parse_sinf_selector,
+        EnrollmentModelDiagnostic, describe_model_bytes, inspect_model_path,
+        inspect_model_registry, parse_sinf_selector,
     },
+    fairplay_authorization::{Authorization, AuthorizationProblem},
     fairplay_decrypt::{DecryptedSlice, decrypt_macho},
     fairplay_key::{CurrentSinfModel, missing_model_diagnostic},
     fairplay_macho::{MachOSlice, is_macho, parse_macho_slices, parse_macho_slices_probe},
@@ -721,28 +723,68 @@ struct LicenseReport {
     oracle: OracleEvidence,
 }
 
+#[derive(Clone, Copy)]
+enum LicenseSource<'a> {
+    Model(&'a Path),
+    Authorization(&'a Path),
+}
+
+impl LicenseSource<'_> {
+    fn path(&self) -> &Path {
+        match self {
+            Self::Model(path) | Self::Authorization(path) => path,
+        }
+    }
+}
+
+enum LicenseKeys {
+    Models(ModelRegistry),
+    Authorization(Authorization),
+}
+
+impl LicenseKeys {
+    fn load(source: LicenseSource<'_>) -> Result<Self> {
+        match source {
+            LicenseSource::Model(path) => Ok(Self::Models(ModelRegistry::load(path)?)),
+            LicenseSource::Authorization(path) => {
+                Ok(Self::Authorization(Authorization::load(path)?))
+            }
+        }
+    }
+
+    fn logical_key(&self, sinf: &[u8]) -> Result<(Zeroizing<[u8; 16]>, EnrollmentModelDiagnostic)> {
+        match self {
+            Self::Models(models) => {
+                let (key, info) = models.logical_key(sinf)?;
+                Ok((Zeroizing::new(key), info))
+            }
+            Self::Authorization(authorization) => {
+                let license = authorization.license(sinf)?;
+                Ok((license.logical_key, describe_model_bytes(&license.model)?))
+            }
+        }
+    }
+}
+
 fn resolve_licenses(
     inventory: &Inventory,
     archive: &mut ZipArchive<File>,
     source: &mut File,
-    model_path: &Path,
+    keys: &LicenseKeys,
     input_sha256: &str,
 ) -> Result<(BTreeMap<String, IpaLicense>, Vec<LicenseReport>)> {
     if inventory.sinfs.len() > 4096 {
         bail!("IPA requires too many independent licenses");
     }
-    // Resolve all licenses against one checked private snapshot of the registry.
-    // A model file changing midway cannot mix generations within an output IPA.
-    let models = ModelRegistry::load(model_path)?;
+    let from_authorization = matches!(keys, LicenseKeys::Authorization(_));
     let mut licenses = BTreeMap::new();
     let mut reports = Vec::new();
     for name in &inventory.sinfs {
         crate::application::operation::check()?;
         let sinf = Zeroizing::new(read_entry(archive, source, name)?);
-        let (logical, model) = models
+        let (key, model) = keys
             .logical_key(&sinf)
             .with_context(|| format!("resolve license {name}"))?;
-        let key = Zeroizing::new(logical);
         let logical_key_sha256 = format!("{:x}", Sha256::digest(key.as_slice()));
         let mask = Zeroizing::new(app_mask_from_logical_key(*key));
         let app_mask_sha256 = format!("{:x}", Sha256::digest(mask.as_slice()));
@@ -758,7 +800,7 @@ fn resolve_licenses(
             model_build: model_name.clone(),
             logical_key_sha256: logical_key_sha256.clone(),
             oracle: OracleEvidence {
-                device_state_imported: false,
+                device_state_imported: from_authorization,
                 fairplayd_sha256: model.fairplayd_sha256,
                 hardware_backend: "none",
                 logical_key_sha256: logical_key_sha256.clone(),
@@ -772,7 +814,11 @@ fn resolve_licenses(
                 request_sinf_sha256: format!("{:x}", Sha256::digest(&*sinf)),
                 runtime_hardware_calls: 0,
                 selector_status: 0,
-                state_origin: "external-enrollment-model",
+                state_origin: if from_authorization {
+                    "offline-authorization"
+                } else {
+                    "external-enrollment-model"
+                },
                 status_patched: false,
             },
         });
@@ -806,7 +852,25 @@ pub fn decrypt_ipa_with_options(
     decrypt_ipa_trusted(
         input,
         output,
-        model_path,
+        LicenseSource::Model(model_path),
+        report,
+        force,
+        &crate::fairplay_scinfo::Trust::pinned(),
+    )
+}
+
+/// Decrypt using a portable authorization exported from a signed-in Mac.
+pub fn decrypt_ipa_with_authorization(
+    input: &Path,
+    output: &Path,
+    authorization: &Path,
+    report: Option<&Path>,
+    force: bool,
+) -> Result<IpaDecryptResult> {
+    decrypt_ipa_trusted(
+        input,
+        output,
+        LicenseSource::Authorization(authorization),
         report,
         force,
         &crate::fairplay_scinfo::Trust::pinned(),
@@ -816,27 +880,29 @@ pub fn decrypt_ipa_with_options(
 fn decrypt_ipa_trusted(
     input: &Path,
     output: &Path,
-    model_path: &Path,
+    license_source: LicenseSource<'_>,
     report: Option<&Path>,
     force: bool,
     trust: &crate::fairplay_scinfo::Trust,
 ) -> Result<IpaDecryptResult> {
     crate::application::operation::stage(crate::application::operation::Stage::Decrypting)?;
-    validate_destinations(input, output, model_path, report, force)?;
+    validate_destinations(input, output, license_source, report, force)?;
     let source = File::open(input).with_context(|| format!("open IPA {}", input.display()))?;
     let mut raw_source = File::open(input).context("open IPA ZIP directory handle")?;
     let mut archive = ZipArchive::new(source).context("open IPA ZIP archive")?;
     validate_unique_zip_members(&mut raw_source, &archive)?;
     let inventory = preflight_encrypted_images(&mut archive, &mut raw_source, trust)?;
     let input_sha256 = sha256_file(input)?;
+    // Use one in-memory authorization snapshot or model registry for the whole IPA.
+    let keys = LicenseKeys::load(license_source)?;
     let (licenses, license_reports) = resolve_licenses(
         &inventory,
         &mut archive,
         &mut raw_source,
-        model_path,
+        &keys,
         &input_sha256,
     )?;
-    let parent = output.parent().unwrap_or_else(|| Path::new("."));
+    let parent = destination_parent(output);
     fs::create_dir_all(parent).with_context(|| format!("create {}", parent.display()))?;
     let temporary = tempfile::NamedTempFile::new_in(parent).context("create temporary IPA")?;
     let mut writer = ZipWriter::new(crate::application::operation::CancellableWriter(
@@ -1034,7 +1100,7 @@ fn decrypt_ipa_trusted(
                 "Analysis IPA requires recursive re-signing before installation.",
             ],
         };
-        let report_parent = report_path.parent().unwrap_or_else(|| Path::new("."));
+        let report_parent = destination_parent(report_path);
         fs::create_dir_all(report_parent)?;
         let mut staged = tempfile::NamedTempFile::new_in(report_parent)?;
         serde_json::to_writer_pretty(&mut staged, &report_data)?;
@@ -1044,7 +1110,7 @@ fn decrypt_ipa_trusted(
     } else {
         None
     };
-    validate_destinations(input, output, model_path, report, force)?;
+    validate_destinations(input, output, license_source, report, force)?;
     let mut staged = vec![(&temporary, output)];
     if let (Some(staged_report), Some(report_path)) = (&report_stage, report) {
         staged.push((staged_report, report_path));
@@ -1073,11 +1139,17 @@ fn sha256_file(path: &Path) -> Result<String> {
     Ok(format!("{:x}", digest.finalize()))
 }
 
+fn destination_parent(path: &Path) -> &Path {
+    path.parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."))
+}
+
 fn canonical_target(path: &Path) -> Result<PathBuf> {
     let name = path
         .file_name()
         .context("FairPlay destination has no filename")?;
-    let parent = path.parent().unwrap_or_else(|| Path::new("."));
+    let parent = destination_parent(path);
     fs::create_dir_all(parent)?;
     Ok(fs::canonicalize(parent)?.join(name))
 }
@@ -1085,17 +1157,25 @@ fn canonical_target(path: &Path) -> Result<PathBuf> {
 fn validate_destinations(
     input: &Path,
     output: &Path,
-    model_path: &Path,
+    license_source: LicenseSource<'_>,
     report: Option<&Path>,
     force: bool,
 ) -> Result<()> {
     let input = fs::canonicalize(input).context("resolve FairPlay input IPA")?;
-    let model = fs::canonicalize(model_path).context("resolve FairPlay model path")?;
+    let license = match fs::canonicalize(license_source.path()) {
+        Err(error)
+            if matches!(license_source, LicenseSource::Authorization(_))
+                && error.kind() == std::io::ErrorKind::NotFound =>
+        {
+            return Err(AuthorizationProblem::Missing.into());
+        }
+        result => result.context("resolve FairPlay authorization or model path")?,
+    };
     let mut destinations = Vec::new();
     for path in [Some(output), report].into_iter().flatten() {
         let resolved = canonical_target(path)?;
-        if resolved == input || resolved == model {
-            bail!("refusing to overwrite FairPlay input or private model");
+        if resolved == input || resolved == license {
+            bail!("refusing to overwrite FairPlay input or private authorization or model");
         }
         if destinations.contains(&resolved) {
             bail!("FairPlay output and report paths must be distinct");
@@ -1329,7 +1409,7 @@ pub(crate) mod tests {
         let result = decrypt_ipa_trusted(
             &input,
             &output,
-            &model_path,
+            LicenseSource::Model(&model_path),
             Some(&report),
             false,
             &sample.trust,
@@ -1368,7 +1448,7 @@ pub(crate) mod tests {
             decrypt_ipa_trusted(
                 &input,
                 &output,
-                &model_path,
+                LicenseSource::Model(&model_path),
                 Some(&report),
                 true,
                 &sample.trust

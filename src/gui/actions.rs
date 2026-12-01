@@ -98,7 +98,7 @@ impl DesktopWindow {
             self.fair.advanced = false;
         }
         self.fair.mode = mode;
-        if mode == FairMode::Setup {
+        if matches!(mode, FairMode::Authorization | FairMode::Setup) {
             self.refresh_authorization(cx);
         }
         self.fair_scroll.set_offset(Default::default());
@@ -159,7 +159,7 @@ impl DesktopWindow {
             ArtifactKind::Model => {
                 if path.starts_with(self.session.directory().join("fairplay-models")) {
                     self.set_fair_mode(FairMode::Saved, window, cx);
-                    self.refresh_saved_models(cx);
+                    self.refresh_saved_authorization(cx);
                 } else {
                     self.set_fair_mode(FairMode::Setup, window, cx);
                     self.fair.setup_step = 1;
@@ -169,7 +169,7 @@ impl DesktopWindow {
                         .update(cx, |input, cx| input.set_value(value, window, cx));
                 }
             }
-            ArtifactKind::Report => return,
+            ArtifactKind::Report | ArtifactKind::Authorization => return,
         }
         self.fair
             .output
@@ -204,7 +204,7 @@ impl DesktopWindow {
         }
         self.use_fairplay_artifact(ArtifactKind::Package, path, window, cx);
         self.set_fair_mode(FairMode::Saved, window, cx);
-        self.refresh_saved_models(cx);
+        self.refresh_saved_authorization(cx);
         // A model selected for a different download must not be reused silently.
         self.fair
             .model
@@ -1022,7 +1022,7 @@ impl DesktopWindow {
                 if !this.quit_requested {
                     this.queue_download_decryption(id);
                 }
-                this.refresh_saved_models(cx);
+                this.refresh_saved_authorization(cx);
                 this.persist_history();
                 if this.quit_requested && !this.account_busy() {
                     cx.quit();
@@ -1177,8 +1177,13 @@ impl DesktopWindow {
                 .map(|path| path.to_string_lossy().into_owned())
                 .unwrap_or_default()
         };
+        let advanced = !matches!(
+            &request,
+            FairPlayRequest::PrepareAuthorization { import: None }
+        );
         let mut fields = Vec::new();
         for input in [
+            &self.fair.authorization_file,
             &self.fair.app,
             &self.fair.input,
             &self.fair.model,
@@ -1200,6 +1205,12 @@ impl DesktopWindow {
             input.update(cx, |input, cx| input.set_value("", window, cx));
         }
         match request {
+            FairPlayRequest::PrepareAuthorization { import } => {
+                self.open_authorization_setup(None, window, cx);
+                if let Some(input) = import {
+                    fields.push((self.fair.authorization_file.clone(), path(Some(input))));
+                }
+            }
             FairPlayRequest::Setup(request) => {
                 self.set_fair_mode(FairMode::Setup, window, cx);
                 self.fair.setup_step = 1;
@@ -1328,10 +1339,31 @@ impl DesktopWindow {
         for (input, value) in fields {
             input.update(cx, |input, cx| input.set_value(value, window, cx));
         }
-        self.fair.advanced = true;
+        self.fair.advanced = advanced;
         self.page = Page::FairPlay;
         self.shell_focus.focus(window);
         self.show_notice("Saved parameters restored. Review the inputs and choose new output paths where necessary before starting again.", cx);
+    }
+
+    pub(super) fn submit_authorization_import(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let import = PathBuf::from(self.fair.authorization_file.read(cx).value().trim());
+        if !import.is_file() {
+            self.show_notice("Choose an exported FairPlay authorization file.", cx);
+            return;
+        }
+        let request = FairPlayRequest::PrepareAuthorization {
+            import: Some(import),
+        };
+        self.enqueue(
+            request.label().to_owned(),
+            JobRequest::FairPlay(request),
+            window,
+            cx,
+        );
     }
 
     pub(super) fn submit_fairplay(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -1350,6 +1382,7 @@ impl DesktopWindow {
             return;
         }
         let request = match self.fair.mode {
+            FairMode::Authorization => FairPlayRequest::PrepareAuthorization { import: None },
             FairMode::Setup => {
                 if self.fair.setup_step != 2 {
                     return;

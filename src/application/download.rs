@@ -8,8 +8,9 @@ use crate::{
     App, CatalogClient, Platform,
     catalog::AppNotFound,
     credentials::Account,
+    fairplay_authorization,
     fairplay_download_capture::write_download_capture,
-    fairplay_ipa::require_model_diagnostic,
+    fairplay_ipa::decrypt_ipa_with_authorization,
     store_download_product::{DownloadProductClient, LicenseRequired},
     store_login::{LoginInput, NativeAuthenticationBackend},
     store_purchase::{self, LicenseAlreadyExists, NativePurchaseBackend, PasswordTokenExpired},
@@ -29,6 +30,8 @@ pub struct DownloadRequest {
     pub purchase: bool,
     pub fairplay_decrypt: bool,
     pub fairplay_model: Option<PathBuf>,
+    #[serde(default)]
+    pub fairplay_auth: Option<PathBuf>,
     pub fairplay_output: Option<PathBuf>,
     pub fairplay_report: Option<PathBuf>,
     pub fairplay_force: bool,
@@ -37,6 +40,9 @@ pub struct DownloadRequest {
 
 impl DownloadRequest {
     pub fn validate(&self) -> Result<()> {
+        if self.fairplay_model.is_some() && self.fairplay_auth.is_some() {
+            bail!("choose one FairPlay credential source");
+        }
         super::library::AppIdentity {
             app_id: self.app_id,
             bundle_identifier: self.bundle_identifier.clone(),
@@ -94,6 +100,7 @@ fn download_inner(
         purchase,
         fairplay_decrypt,
         fairplay_model,
+        fairplay_auth,
         fairplay_output,
         fairplay_report,
         fairplay_force,
@@ -224,22 +231,30 @@ fn download_inner(
         None
     };
     let decrypted = if fairplay_decrypt {
-        let model = match fairplay_model.as_deref() {
-            Some(model) => model,
-            None => bail!("{}", require_model_diagnostic(&path)?),
-        };
         let (decrypted_path, report_path) = fairplay_download_paths(
             &path,
             fairplay_output.as_deref(),
             fairplay_report.as_deref(),
         )?;
-        super::fairplay::decrypt(
-            &path,
-            &decrypted_path,
-            model,
-            Some(&report_path),
-            fairplay_force,
-        )?;
+        if let Some(model) = fairplay_model {
+            super::fairplay::decrypt(
+                &path,
+                &decrypted_path,
+                &model,
+                Some(&report_path),
+                fairplay_force,
+            )?;
+        } else {
+            let authorization = fairplay_auth
+                .unwrap_or_else(|| fairplay_authorization::saved_path(&context.state_directory));
+            decrypt_ipa_with_authorization(
+                &path,
+                &decrypted_path,
+                &authorization,
+                Some(&report_path),
+                fairplay_force,
+            )?;
+        }
         Some((decrypted_path, report_path))
     } else {
         None

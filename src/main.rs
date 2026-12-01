@@ -17,12 +17,13 @@ use ipatool_rs::credentials::{
 };
 use ipatool_rs::fairplay::{SinfSelector, write_doctor_report};
 use ipatool_rs::fairplay_26a428;
+use ipatool_rs::fairplay_authorization;
 use ipatool_rs::fairplay_checkpoint::FairplayCheckpoint;
 use ipatool_rs::fairplay_checkpoint_run::{CheckpointRunner, MemoryTraceOptions, VirtualFileStat};
 use ipatool_rs::fairplay_collect::EnrollmentCollectOptions;
 use ipatool_rs::fairplay_enrollment_model::{FIRST_TRANSFORM_BYTES, build_fpsenr2};
 use ipatool_rs::fairplay_enrollment_v3::{V3Material, build_fpsenr3};
-use ipatool_rs::fairplay_ipa::require_model_diagnostic;
+use ipatool_rs::fairplay_ipa::decrypt_ipa_with_authorization;
 use ipatool_rs::fairplay_key::CurrentSinfModel;
 use ipatool_rs::fairplay_oracle_domains::{
     learn_26b118_domains, validate_26a428_model, validate_26b118_model,
@@ -156,6 +157,9 @@ enum Command {
         fairplay_decrypt: bool,
         #[arg(long, requires = "fairplay_decrypt")]
         fairplay_model: Option<PathBuf>,
+        /// Use a specific exported FairPlay authorization.
+        #[arg(long, requires = "fairplay_decrypt", conflicts_with = "fairplay_model")]
+        fairplay_auth: Option<PathBuf>,
         #[arg(long, requires = "fairplay_decrypt")]
         fairplay_output: Option<PathBuf>,
         #[arg(long, requires = "fairplay_decrypt")]
@@ -217,10 +221,20 @@ enum Command {
         #[arg(long)]
         report: Option<PathBuf>,
     },
-    /// Decrypt a personalized IPA with a private FairPlay enrollment model.
+    /// Export this Mac's App Store authorization for offline IPA decryption.
+    FairplayExportAuth {
+        /// New private file. The default is fairplay/authorization.fpauth in the state directory.
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+    },
+    /// Decrypt a personalized IPA offline using saved FairPlay authorization.
     FairplayDecrypt {
         #[arg(long)]
         input: PathBuf,
+        /// Use this authorization file instead of the one in the state directory.
+        #[arg(long, conflicts_with = "model")]
+        auth: Option<PathBuf>,
+        /// Use an explicit enrollment model instead of exported authorization.
         #[arg(long)]
         model: Option<PathBuf>,
         #[arg(long)]
@@ -841,6 +855,7 @@ fn run() -> Result<()> {
             purchase,
             fairplay_decrypt,
             fairplay_model,
+            fairplay_auth,
             fairplay_output,
             fairplay_report,
             fairplay_force,
@@ -855,6 +870,7 @@ fn run() -> Result<()> {
                 purchase,
                 fairplay_decrypt,
                 fairplay_model,
+                fairplay_auth,
                 fairplay_output,
                 fairplay_report,
                 fairplay_force,
@@ -999,8 +1015,32 @@ fn run() -> Result<()> {
                 bail!("FairPlay diagnostics are not ready; see errors and next_actions");
             }
         }
+        Command::FairplayExportAuth { output } => {
+            let export = match output {
+                Some(path) => fairplay_authorization::export_local(&path).map(|()| path),
+                None => fairplay_authorization::export_saved(
+                    &ipatool_rs::state::prepare_state_directory_from_environment()?,
+                ),
+            };
+            let path = match export {
+                Err(error)
+                    if error.downcast_ref::<ipatool_authorization::Problem>()
+                        == Some(&ipatool_authorization::Problem::SigningRequired) =>
+                {
+                    return Err(error.context("For protected authorization, export from FairPlay in the signed desktop app"));
+                }
+                result => result?,
+            };
+            match cli.format {
+                Format::Json => println!("{}", serde_json::json!({"authorization": path})),
+                Format::Text => {
+                    println!("Saved private FairPlay authorization to {}", path.display())
+                }
+            }
+        }
         Command::FairplayDecrypt {
             input,
+            auth,
             model,
             output,
             report,
@@ -1012,13 +1052,19 @@ fn run() -> Result<()> {
             {
                 bail!("FairPlay input must be an IPA file");
             }
-            let model = match model.as_deref() {
-                Some(model) => model,
-                None => bail!("{}", require_model_diagnostic(&input)?),
-            };
             let output = output.unwrap_or_else(|| input.with_extension("decrypted.ipa"));
             let report = report.unwrap_or_else(|| input.with_extension("decrypted.json"));
-            let result = decrypt_ipa_with_options(&input, &output, model, Some(&report), force)?;
+            let result = if let Some(model) = model {
+                decrypt_ipa_with_options(&input, &output, &model, Some(&report), force)?
+            } else {
+                let auth = match auth {
+                    Some(path) => path,
+                    None => fairplay_authorization::saved_path(
+                        &ipatool_rs::state::prepare_state_directory_from_environment()?,
+                    ),
+                };
+                decrypt_ipa_with_authorization(&input, &output, &auth, Some(&report), force)?
+            };
             match cli.format {
                 Format::Json => println!("{}", serde_json::to_string_pretty(&result)?),
                 Format::Text => println!(
@@ -3232,15 +3278,65 @@ mod tests {
     }
 
     #[test]
-    fn fairplay_decrypt_parses_without_model_for_profile_diagnostic() {
+    fn fairplay_decrypt_defaults_to_saved_authorization() {
         let cli = Cli::try_parse_from(["ipatool", "fairplay-decrypt", "--input", "A.ipa"]).unwrap();
         match cli.command {
-            Command::FairplayDecrypt { input, model, .. } => {
+            Command::FairplayDecrypt {
+                input, auth, model, ..
+            } => {
                 assert_eq!(input, PathBuf::from("A.ipa"));
+                assert!(auth.is_none());
                 assert!(model.is_none());
             }
             _ => panic!("unexpected command"),
         }
+    }
+
+    #[test]
+    fn fairplay_offline_authorization_cli_needs_no_sample_and_accepts_one_credential_source() {
+        let export = Cli::try_parse_from(["ipatool", "fairplay-export-auth"]).unwrap();
+        assert!(matches!(
+            export.command,
+            Command::FairplayExportAuth { output: None }
+        ));
+        let decrypt = Cli::try_parse_from([
+            "ipatool",
+            "fairplay-decrypt",
+            "--input",
+            "A.ipa",
+            "--auth",
+            "export.fpauth",
+        ])
+        .unwrap();
+        assert!(
+            matches!(decrypt.command, Command::FairplayDecrypt { auth: Some(file), model: None, .. } if file == Path::new("export.fpauth"))
+        );
+        assert!(
+            Cli::try_parse_from([
+                "ipatool",
+                "fairplay-decrypt",
+                "--input",
+                "A.ipa",
+                "--auth",
+                "export.fpauth",
+                "--model",
+                "model.bin",
+            ])
+            .is_err()
+        );
+        let download = Cli::try_parse_from([
+            "ipatool",
+            "download",
+            "--app-id",
+            "1",
+            "--fairplay-decrypt",
+            "--fairplay-auth",
+            "export.fpauth",
+        ])
+        .unwrap();
+        assert!(
+            matches!(download.command, Command::Download { fairplay_decrypt: true, fairplay_auth: Some(file), .. } if file == Path::new("export.fpauth"))
+        );
     }
 
     #[test]

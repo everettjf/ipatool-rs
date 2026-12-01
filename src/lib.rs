@@ -17,6 +17,7 @@ pub mod fairplay;
 pub mod fairplay_26a428;
 pub mod fairplay_26b118;
 pub mod fairplay_arm64;
+pub mod fairplay_authorization;
 pub mod fairplay_checkpoint;
 pub mod fairplay_checkpoint_run;
 mod fairplay_checkpoint_schema1;

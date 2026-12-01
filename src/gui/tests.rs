@@ -98,10 +98,8 @@ impl DesktopSession for FixtureSession {
         self.authorization_calls.lock().unwrap().push("settings");
         Ok(())
     }
-    fn saved_model_count(&self) -> Result<usize> {
-        Ok(usize::from(
-            self.managed_models_ready.load(Ordering::SeqCst),
-        ))
+    fn has_saved_fairplay_authorization(&self) -> Result<bool> {
+        Ok(self.managed_models_ready.load(Ordering::SeqCst))
     }
     fn catalog(&self, query: &ipatool_rs::application::catalog::Query) -> Result<Vec<CatalogApp>> {
         self.catalogs.lock().unwrap().push(query.clone());
@@ -175,7 +173,10 @@ impl DesktopSession for FixtureSession {
         }
         let managed_setup = matches!(
             request,
-            JobRequest::FairPlay(super::FairPlayRequest::Setup(_))
+            JobRequest::FairPlay(
+                super::FairPlayRequest::Setup(_)
+                    | super::FairPlayRequest::PrepareAuthorization { .. }
+            )
         );
         let saved = matches!(
             request,
@@ -517,6 +518,115 @@ fn narrow_account_error_keeps_both_footer_actions_inside_the_window(cx: &mut Tes
 }
 
 #[gpui::test]
+fn first_time_authorization_exports_without_selecting_any_application_or_ipa(
+    cx: &mut TestAppContext,
+) {
+    let (_directory, view, session, mut cx) = setup(cx);
+    cx.update(|_, cx| {
+        view.update(cx, |this, cx| {
+            this.page = Page::FairPlay;
+            cx.notify();
+        });
+    });
+    let size = gpui::size(gpui::px(900.), gpui::px(650.));
+    cx.draw(Default::default(), size, |window, _| {
+        window.root::<Root>().unwrap().unwrap().into_any_element()
+    });
+    let prepare = cx.debug_bounds("fairplay-start-setup").unwrap();
+    cx.simulate_click(prepare.center(), Default::default());
+    cx.run_until_parked();
+    assert!(session.jobs.lock().unwrap().is_empty());
+    assert!(session.authorization_calls.lock().unwrap().is_empty());
+    cx.draw(Default::default(), size, |window, _| {
+        window.root::<Root>().unwrap().unwrap().into_any_element()
+    });
+    assert!(cx.debug_bounds("fairplay-import-authorization").is_none());
+    let submit = cx.debug_bounds("fairplay-submit").unwrap();
+    cx.simulate_click(submit.center(), Default::default());
+    cx.run_until_parked();
+    let jobs = session.jobs.lock().unwrap();
+    assert!(matches!(
+        jobs.as_slice(),
+        [JobRequest::FairPlay(
+            super::FairPlayRequest::PrepareAuthorization { import: None }
+        )]
+    ));
+}
+
+#[gpui::test]
+fn authorization_import_has_a_separate_advanced_action_and_restores_its_file(
+    cx: &mut TestAppContext,
+) {
+    let (directory, view, session, mut cx) = setup(cx);
+    let authorization = directory.path().join("fixture.fpauth");
+    std::fs::write(&authorization, b"fixture").unwrap();
+    let size = gpui::size(gpui::px(1000.), gpui::px(800.));
+    cx.simulate_resize(size);
+    cx.update(|window, cx| {
+        view.update(cx, |this, cx| {
+            this.open_authorization_setup(None, window, cx)
+        });
+    });
+    cx.draw(Default::default(), size, |window, _| {
+        window.root::<Root>().unwrap().unwrap().into_any_element()
+    });
+    let advanced = cx.debug_bounds("fairplay-advanced-options").unwrap();
+    cx.simulate_click(advanced.center(), Default::default());
+    cx.update(|window, cx| {
+        view.update(cx, |this, cx| {
+            assert!(this.fair.advanced);
+            this.fair.authorization_file.update(cx, |field, cx| {
+                field.set_value(authorization.to_string_lossy().into_owned(), window, cx);
+            });
+        });
+    });
+    cx.draw(Default::default(), size, |window, _| {
+        window.root::<Root>().unwrap().unwrap().into_any_element()
+    });
+    let import = cx.debug_bounds("fairplay-import-authorization").unwrap();
+    cx.simulate_click(import.center(), Default::default());
+    cx.run_until_parked();
+    assert!(matches!(
+        session.jobs.lock().unwrap().as_slice(),
+        [JobRequest::FairPlay(super::FairPlayRequest::PrepareAuthorization { import: Some(path) })]
+            if path == &authorization
+    ));
+
+    cx.update(|window, cx| {
+        view.update(cx, |this, cx| {
+            let task = &this.journal.tasks[0];
+            assert_eq!(task.state, TaskState::Succeeded);
+            this.retry_task(task.id, false, window, cx);
+            assert!(this.fair.advanced);
+            assert_eq!(
+                this.fair.authorization_file.read(cx).value().as_str(),
+                authorization.to_str().unwrap()
+            );
+        });
+    });
+    cx.draw(Default::default(), size, |window, _| {
+        window.root::<Root>().unwrap().unwrap().into_any_element()
+    });
+    let advanced = cx.debug_bounds("fairplay-advanced-options").unwrap();
+    cx.simulate_click(advanced.center(), Default::default());
+    cx.run_until_parked();
+    cx.update(|_, cx| view.update(cx, |this, _| assert!(!this.fair.advanced)));
+    cx.draw(Default::default(), size, |window, _| {
+        window.root::<Root>().unwrap().unwrap().into_any_element()
+    });
+    let export = cx.debug_bounds("fairplay-submit").unwrap();
+    cx.simulate_click(export.center(), Default::default());
+    cx.run_until_parked();
+    assert!(matches!(
+        session.jobs.lock().unwrap().as_slice(),
+        [
+            JobRequest::FairPlay(super::FairPlayRequest::PrepareAuthorization { import: Some(_) }),
+            JobRequest::FairPlay(super::FairPlayRequest::PrepareAuthorization { import: None })
+        ]
+    ));
+}
+
+#[gpui::test]
 fn first_time_model_wizard_reviews_before_starting_and_keeps_narrow_actions_visible(
     cx: &mut TestAppContext,
 ) {
@@ -568,7 +678,7 @@ fn first_time_model_wizard_reviews_before_starting_and_keeps_narrow_actions_visi
             assert!(this.page == Page::Downloads);
             assert_eq!(this.journal.tasks.len(), 1);
             assert_eq!(this.journal.tasks[0].state, TaskState::Succeeded);
-            assert!(matches!(this.fair.saved_models, Some(Ok(1))));
+            assert!(matches!(this.fair.saved_authorization, Some(Ok(true))));
             let artifact = this.journal.tasks[0].outcome.as_ref().unwrap().artifacts[0].clone();
             this.use_fairplay_artifact(artifact.kind, artifact.path, window, cx);
             assert!(this.fair.mode == super::FairMode::Saved);

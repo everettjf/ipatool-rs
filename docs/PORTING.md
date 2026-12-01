@@ -23,6 +23,35 @@ the earlier private-flow status below for that tested host/enrollment only. See
 [the detailed acceptance record](#real-fairplay-acceptance-2026-11-03); portable
 private-data and broader account gates remain open.
 
+## Offline FairPlay authorization export
+
+The native Rust workflow exports existing current-format SIDB authorization and
+the Mac's hardware binding from the two fixed sources. It reuses the existing
+approved helper for protected reads. First-time export authenticates the
+authorization containers and has no installed-app or sample-IPA input. The
+target IPA supplies the SINF for each inventoried encrypted image. The offline
+path resolves and authenticates each active license in memory, then uses the
+same key-table, page-hash and publication checks as explicit model decryption.
+The new bounded export uses the ipatool-rs file format and private Unix storage.
+
+Public synthetic controls exported two independent current-format databases
+before any IPA existed, imported the file into separate state, and processed an
+IPA with two independently authorized images. Every encrypted page matched the
+expected plaintext and its pre-encryption hash. The tests also cover missing
+matches, tampered or truncated authorization, private permissions, symlink
+rejection, preservation of an existing export and preservation of the encrypted
+input. Both synthetic authorization tests also passed with network access
+denied. Desktop tests exercise first-time export with no sample selection and
+the separate import action under Advanced options, including restoring the
+file from task history. The complete Apple Silicon suite passed 499 library,
+46 CLI, 8 helper and 48 GUI tests, with 70 opt-in library tests ignored.
+Formatting and strict default and GUI-test Clippy passed. The ad-hoc-signed
+macOS ARM64 CLI and cross-built Linux x86_64 CLI passed build checks.
+
+The earlier live acceptance below applies to sample-based model recovery.
+Export through the signed app and decryption with that real export remain open
+on macOS and Linux x86_64.
+
 ## Version 0.3.0 desktop and Homebrew release (2026-11-03)
 
 [PR #7](https://github.com/everettjf/ipatool-rs/pull/7) was merged into `main`.

@@ -1,8 +1,7 @@
 # Scoped macOS authorization collection
 
-This is an implemented boundary with synthetic and local protocol tests, not a
-record of successful signed registration or real enrollment recovery. The normal
-GUI and all recovery, IPA processing and managed model writes run as the user.
+The GUI, authorization export, recovery and IPA processing run as the user.
+An approved helper can read the fixed databases when they are protected.
 
 ## User journey
 
@@ -11,10 +10,18 @@ status. Opening the page, refreshing status, restoring history and reopening the
 app never register or start private collection. Allow local access explicitly
 registers the bundled launch daemon; macOS administrator approval stays in System
 Settings. Refresh checks the resulting state. Approval does not automatically
-start preparation. Remove access unregisters the service without deleting saved
-models. Ad hoc builds disable protected access.
+start preparation. Remove access unregisters the service. The export remains
+available for offline decryption. Ad hoc builds disable protected access.
 
-Fresh Current setup first checks the installed app and matching IPA: bundle ID,
+**Export authorization** uses the fixed inputs with the user's existing
+permissions, or requests a snapshot from the already enabled helper after a
+permission failure. The user process authenticates the current-format SIDB
+containers using the Mac's hardware binding and publishes a bounded private
+authorization file. Each active SINF is checked against that snapshot when
+decrypting an IPA. Export takes no app or IPA paths. Import also authenticates the
+snapshot and does not contact the helper.
+
+The advanced sample-based Current setup first checks the installed app and matching IPA: bundle ID,
 executable, short version, build version, current license format and an
 unambiguous encrypted-image inventory. It then reads the fixed inputs with the
 user's existing permissions. A permission failure may request a snapshot from an
@@ -41,9 +48,9 @@ component is opened relative to a retained directory descriptor with no symlink
 following. Non-regular files, hard links, untrusted owners, changed metadata and
 unsupported headers are rejected. Native source databases may be writable by
 other users; they remain untrusted inputs and their permissions are never changed.
-The user process saves private snapshots, then recovery authenticates the selected
-state and license and validates the sample before publishing a model. A source's
-file mode does not establish enrollment authenticity. Only the current
+The user process authenticates database contents before saving an export. The
+sample-based model workflow additionally validates its sample prior to publication.
+Only the current
 console user may request a snapshot; the console identity is checked again after
 reading. Concurrent reads are bounded. No root-owned capture or model is written.
 

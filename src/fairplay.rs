@@ -327,10 +327,16 @@ pub fn inspect_enrollment_model(path: &Path) -> Result<EnrollmentModelDiagnostic
     }
     check_private_permissions(&metadata, "file")?;
     let bytes = Zeroizing::new(fs::read(path).context("read FairPlay enrollment model")?);
-    let (version, fairplayd_sha256, selector) = model_details(bytes.as_slice())?;
+    let mut diagnostic = describe_model_bytes(&bytes)?;
+    diagnostic.path = path.to_string_lossy().into_owned();
+    Ok(diagnostic)
+}
+
+pub(crate) fn describe_model_bytes(bytes: &[u8]) -> Result<EnrollmentModelDiagnostic> {
+    let (version, fairplayd_sha256, selector) = model_details(bytes)?;
     Ok(EnrollmentModelDiagnostic {
-        path: path.to_string_lossy().into_owned(),
-        sha256: format!("{:x}", Sha256::digest(bytes.as_slice())),
+        path: String::new(),
+        sha256: format!("{:x}", Sha256::digest(bytes)),
         bytes: bytes.len(),
         version,
         fairplayd_sha256,

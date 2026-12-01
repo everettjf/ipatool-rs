@@ -218,25 +218,7 @@ pub fn collect_current_enrollment(
         }
         ipatool_authorization::Snapshot::checked(files)?
     } else {
-        match ipatool_authorization::read_local_snapshot() {
-            Ok(snapshot) => snapshot,
-            Err(ipatool_authorization::Problem::PermissionDenied) => {
-                let operation = crate::application::operation::current();
-                ipatool_authorization::request_snapshot(move || {
-                    operation
-                        .as_ref()
-                        .is_some_and(|operation| operation.is_cancelled())
-                })
-                .map_err(|error| {
-                    if error == ipatool_authorization::Problem::Cancelled {
-                        anyhow::Error::from(crate::application::operation::Cancelled)
-                    } else {
-                        anyhow::Error::from(error)
-                    }
-                })?
-            }
-            Err(error) => return Err(error.into()),
-        }
+        crate::fairplay_authorization::local_snapshot()?
     };
     collect_impl(options, Some(&snapshot), Some(&sample))
 }

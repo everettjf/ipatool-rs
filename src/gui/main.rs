@@ -92,6 +92,7 @@ impl Page {
 }
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum FairMode {
+    Authorization,
     Setup,
     Saved,
     Inspect,
@@ -135,6 +136,7 @@ struct FairForm {
     engine: ipatool_rs::fairplay_recover_capture::RecoveryEngine,
     authorization: Option<ipatool_authorization::Status>,
     authorization_busy: bool,
+    authorization_file: Entity<InputState>,
     app: Entity<InputState>,
     input: Entity<InputState>,
     model: Entity<InputState>,
@@ -156,9 +158,9 @@ struct FairForm {
     advanced: bool,
     tools: bool,
     setup_step: u8,
-    saved_models: Option<Result<usize, String>>,
-    checking_models: bool,
-    model_status_generation: u64,
+    saved_authorization: Option<Result<bool, String>>,
+    checking_saved_authorization: bool,
+    saved_authorization_generation: u64,
     compat: Entity<InputState>,
 }
 
@@ -408,6 +410,7 @@ impl DesktopWindow {
         );
         let fair = FairForm {
             mode: FairMode::Saved,
+            authorization_file: field(window, cx, "Choose an authorization.fpauth file", "", false),
             app: field(window, cx, "Installed application (.app)", "", false),
             input: field(
                 window,
@@ -450,9 +453,9 @@ impl DesktopWindow {
             authorization_busy: false,
             tools: false,
             setup_step: 0,
-            saved_models: None,
-            checking_models: false,
-            model_status_generation: 0,
+            saved_authorization: None,
+            checking_saved_authorization: false,
+            saved_authorization_generation: 0,
             compat: field(window, cx, "Matching compatibility system file", "", false),
         };
         term.update(cx, |input, cx| input.focus(window, cx));
@@ -702,7 +705,7 @@ impl Render for DesktopWindow {
                         .on_click(cx.listener(move |this, _, window, cx| {
                             this.page = page;
                             if page == Page::FairPlay {
-                                this.refresh_saved_models(cx);
+                                this.refresh_saved_authorization(cx);
                             }
                             this.shell_focus.focus(window);
 

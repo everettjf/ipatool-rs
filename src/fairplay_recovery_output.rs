@@ -22,7 +22,7 @@ pub(crate) fn open_private_file(path: &Path, size: Option<u64>, limit: u64) -> R
     #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt;
-        options.custom_flags(libc::O_NOFOLLOW);
+        options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
     }
     let file = options
         .open(path)

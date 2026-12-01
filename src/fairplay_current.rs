@@ -24,6 +24,12 @@ pub struct RecoveredEnrollment {
     pub route: tree::RouteEvidence,
 }
 
+pub(crate) struct RecoveredLicense {
+    pub model: Zeroizing<Vec<u8>>,
+    pub logical_key: Zeroizing<[u8; 16]>,
+    pub route: tree::RouteEvidence,
+}
+
 /// Algorithm identity stored in typed models; this is not an OS image hash.
 pub fn algorithm_sha256() -> String {
     format!(
@@ -37,13 +43,27 @@ pub fn algorithm_sha256() -> String {
 /// keyfiles and process the matching IPA before publishing a managed model.
 /// There is no alternate-record or engine retry.
 pub fn recover(container: &[u8], hardware: &[u8], sinf: &[u8]) -> Result<RecoveredEnrollment> {
+    let decoded = state::decode(container, hardware)
+        .map_err(|error| RecoveryProblem::annotate(error, Phase::Database))?;
+    let recovered = recover_license(&decoded, hardware, sinf)?;
+    Ok(RecoveredEnrollment {
+        model: recovered.model,
+        state_sha256: decoded.state_sha256,
+        layout: decoded.layout,
+        route: recovered.route,
+    })
+}
+
+pub(crate) fn recover_license(
+    decoded: &state::DecodedSidb,
+    hardware: &[u8],
+    sinf: &[u8],
+) -> Result<RecoveredLicense> {
     if sinf.len() > 1 << 20 {
         bail!("installed SINF exceeds the supported bound");
     }
     crate::application::operation::check()?;
     let selector = crate::fairplay::parse_sinf_selector(sinf)?;
-    let decoded = state::decode(container, hardware)
-        .map_err(|error| RecoveryProblem::annotate(error, Phase::Database))?;
     let mut selected = tree::select(&decoded.body, hardware, selector)
         .map_err(|error| RecoveryProblem::annotate(error, Phase::Selection))?;
     let key = class::account_key(hardware, selector.user, selector.key)?;
@@ -62,16 +82,15 @@ pub fn recover(container: &[u8], hardware: &[u8], sinf: &[u8]) -> Result<Recover
             *byte = value as u8;
         }
     }
-    let _logical = Zeroizing::new(
+    let logical = Zeroizing::new(
         crate::fairplay_key::CurrentSinfModel::parse(&model)?
             .logical_key(sinf)
             .context("selected SIDB value did not authenticate the SINF")
             .map_err(|error| RecoveryProblem::annotate(error, Phase::License))?,
     );
-    Ok(RecoveredEnrollment {
+    Ok(RecoveredLicense {
         model,
-        state_sha256: decoded.state_sha256,
-        layout: decoded.layout,
+        logical_key: logical,
         route: selected.evidence,
     })
 }

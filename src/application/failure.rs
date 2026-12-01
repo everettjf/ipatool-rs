@@ -40,6 +40,35 @@ impl Failure {
                 action: "Retry".into(),
             };
         }
+        if let Some(problem) =
+            error.downcast_ref::<crate::fairplay_authorization::AuthorizationProblem>()
+        {
+            use crate::fairplay_authorization::AuthorizationProblem::*;
+            let (kind, message) = match problem {
+                Missing | NoMatch => (
+                    ModelRequired,
+                    "Export authorization on the Mac signed in to the App Store account that obtained this IPA, or import matching authorization.",
+                ),
+                Invalid | Ambiguous => (
+                    Unavailable,
+                    "Check the private file permissions or export the authorization again on the original Mac.",
+                ),
+                Exists => (
+                    OutputExists,
+                    "Move the previous authorization file out of the FairPlay folder before preparing another.",
+                ),
+                Unsupported => (
+                    Unavailable,
+                    "Use macOS or Linux to decrypt with exported authorization.",
+                ),
+            };
+            return Self {
+                kind,
+                title: problem.to_string(),
+                message: message.into(),
+                action: "Review FairPlay authorization".into(),
+            };
+        }
         if let Some(problem) = error.downcast_ref::<ipatool_authorization::Problem>() {
             use ipatool_authorization::Problem;
             let (kind, title, action) = match problem {
@@ -51,7 +80,7 @@ impl Failure {
                 Problem::SigningRequired => (
                     Unavailable,
                     "A signed application is required",
-                    "Use signed build or import a model",
+                    "Use signed build or import authorization",
                 ),
                 Problem::MissingState => (
                     Unavailable,

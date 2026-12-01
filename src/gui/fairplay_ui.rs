@@ -15,7 +15,7 @@ pub(super) struct Guide {
 
 pub(super) fn guide(mode: FairMode) -> Guide {
     match mode {
-        FairMode::Setup | FairMode::Saved => Guide {
+        FairMode::Authorization | FairMode::Setup | FairMode::Saved => Guide {
             tab: "Reusable decryption",
             title: "Reusable decryption",
             introduction: "Prepare once and reuse matching models.",

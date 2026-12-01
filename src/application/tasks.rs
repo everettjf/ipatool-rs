@@ -53,6 +53,7 @@ pub enum ArtifactKind {
     Report,
     Capture,
     Model,
+    Authorization,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

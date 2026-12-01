@@ -7,14 +7,32 @@ For practical use, prefer the original ipatool and UnfairPlay projects.
 
 ## Primary journeys
 
-The default page is **Decrypt IPAs**, with saved-model readiness, a persisted
+The default page is **Decrypt IPAs**, with saved authorization status, a persisted
 Automatic decryption switch (on by default), and an optional existing IPA input.
 Advanced output/report paths and expert tools are collapsed. Main actions and
 View results stay in a fixed footer while the form scrolls at 900×650.
 
-### Prepare once
+### Export or import authorization
 
-**First-time preparation** follows the setup/reuse pattern in
+On an Apple Silicon Mac, sign in to the Mac App Store with the account that
+obtained the IPAs. Choose **First-time preparation → Export authorization** to
+save the Mac's existing current-format FairPlay authorization. Export takes no
+app or IPA paths. For protected databases, register **Allow local access** in the
+Developer ID signed app, approve it in macOS System Settings, then refresh the
+status. Viewing the page does not register the helper or start an export.
+
+If you already have an ipatool-rs authorization export, open **Advanced options**
+on the First-time preparation page, choose the file, and select **Import
+authorization**. Exports are stored in the application's state
+directory at `fairplay/authorization.fpauth`. The result in Downloads can reveal
+the file. Keep it private. The immediate directory and file must be owned by
+the current user and use private Unix permissions (0700 / 0600). To update the
+saved authorization, move the previous file before exporting or importing again.
+Removing access to the helper does not affect offline use of a saved export.
+
+### Advanced sample-based model preparation
+
+**Advanced tools → Prepare a model with a sample** follows the setup/reuse pattern in
 [UnfairPlay](https://github.com/DrWhax/unfairplay#usage). A model is reusable
 FairPlay authorization data, not an AI model or a separate model for each app.
 Reuse follows an App Store enrollment; the same Apple ID alone does not prove
@@ -31,8 +49,7 @@ that an IPA and model belong together.
    access. A Developer ID signed, notarized bundle on macOS 13 or later offers
    **Allow local access**; approve IPATOOL-RS in System Settings and refresh the
    status. This is a separate read-only helper; the GUI stays unprivileged. Ad hoc
-   builds explain that a signed bundle is required. Registration, denied approval
-   and real recovery still require signed live acceptance.
+   builds explain that a signed bundle is required.
 2. **Choose sample files:** select the installed `.app` and matching IPA. The app
    creates a private disposable working directory automatically. Under Advanced
    options, an existing selector-bound model can instead be imported with a
@@ -67,13 +84,13 @@ kernel authenticates its selected license before building a selector-bound model
 It does not execute a native Apple recovery image. The algorithm identity in a
 typed model is distinct from a legacy model's source-image hash. The capture
 adapter works in private staging, verifies a snapshot of the matching sample IPA,
-and publishes the model last. This closes a synthetic implementation gate, not
-the real desktop authorization/recovery gate. Per-image license association,
+and publishes the model last. Per-image license association,
 SUPF 3/5 and signed SUPP 1/4 selection are connected. Both versions of a class
 must agree on page records; a malformed selected class never falls back to the
 other class. Legacy signature hashes bind complete slice-relative signatures or,
 for a universal SUPP, signatures concatenated in fat-header order. Real
-multi-image processing remains under validation.
+multi-image processing has passed through this sample-based model workflow on the
+controlled Apple Silicon host.
 The [authorization design](FAIRPLAY_AUTHORIZATION.md) describes the privileged
 boundary, packaging requirements, removal and remaining acceptance checks.
 
@@ -103,19 +120,17 @@ never activated as models, and never replayed on restart.
 ### Download and reuse
 
 Each new download captures the Automatic decryption preference when enqueued.
-A successful IPA download queues an independent saved-model decryption task with
+A successful IPA download queues an independent offline decryption task with
 a parent link; duplicate completion delivery does not create another task.
 PKGs and already decrypted results do not trigger it. Cancellation or quitting
 suppresses the follow-up. Full task history explains how to retry manually.
 Restart restores history for review without inventing or replaying operations.
 
 The downloaded IPA remains a successful, separate artifact even if decryption
-cannot run. No model, a different enrollment, ambiguous candidates, or invalid
-storage produces an actionable failure. Missing/mismatched models offer
-**Prepare reusable decryption**, with the IPA prefilled. Collection still requires
-an explicit final review and start. Completed IPA downloads also offer **Decrypt
-IPA...**, which opens automatic matching with stale model/output/report fields
-cleared; it does not start another task. Missing files produce a notice.
+cannot run. Missing or mismatched authorization offers **Prepare authorization**
+with the target IPA retained for retry. Export still requires the explicit
+**Export authorization** action. Completed IPA downloads also offer **Decrypt
+IPA...**, which opens automatic matching with stale output/report fields cleared.
 
 Matching uses the authorization selectors required by inventoried encrypted
 images, not the account display name or application title. Each image uses its
@@ -123,9 +138,10 @@ adjacent SINF or an explicit `SC_Info/Manifest.plist` mapping. A missing replica
 can use a declared source only when that source is unambiguous; an existing
 conflicting replica is rejected. There is no archive-wide first-license fallback.
 Unreferenced SINF resources are preserved without selecting models for them.
-Every required selector must have exactly one validated saved candidate, and
-all required licenses are resolved against one private model-registry snapshot
-before output staging. Default outputs are separate `.decrypted.ipa` and `.decrypted.json`
+Every required SINF must authenticate with the saved export. If two databases
+authenticate a license with different keys, decryption fails. The app resolves
+all active licenses against one authorization snapshot before writing output.
+Default outputs are separate `.decrypted.ipa` and `.decrypted.json`
 files beside the original. Existing files cause a stop, never replacement.
 Custom paths stay under Advanced options. Results and reports appear in Downloads.
 
@@ -172,7 +188,8 @@ data or arbitrary-build parity.
 | CLI entry | Desktop disposition |
 | --- | --- |
 | `fairplay-doctor` | Check files and optional private report. |
-| `fairplay-decrypt` | Saved-model reuse by default; Choose model under Advanced tools retains explicit model decryption. |
+| `fairplay-export-auth` | Export in First-time preparation. Import a saved export under Advanced options. Use the signed desktop app for protected databases. |
+| `fairplay-decrypt` | Saved authorization by default. The CLI accepts an explicit `--auth` export. Choose model under Advanced tools retains explicit model decryption. |
 | `fairplay-enroll collect` | One-time preparation internally; explicit collection under Advanced tools. |
 | `fairplay-enroll recover` / `recover-capture` | One-time preparation internally; explicit model creation under Advanced tools. |
 | `recover-from-account`, `recover-from-sinf-copy` | CLI-only expert checkpoint entry points. |

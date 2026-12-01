@@ -87,11 +87,11 @@ impl fmt::Display for Problem {
         f.write_str(match self {
             Self::Unsupported => "Automatic authorization collection requires macOS 13 or later.",
             Self::SigningRequired => "Authorization collection requires the Developer ID signed application and matching helper.",
-            Self::ApprovalRequired => "Approve local authorization access in macOS System Settings before preparing a model.",
+            Self::ApprovalRequired => "Approve local FairPlay authorization access in macOS System Settings.",
             Self::Unavailable => "The authorization helper is unavailable or did not respond. Review its status before retrying.",
             Self::InvalidRequest => "The authorization helper rejected an invalid request or reply.",
             Self::NotConsoleUser => "Authorization collection is available only to the current signed-in Mac user.",
-            Self::MissingState => "This Mac has no readable App Store authorization database. Install and open a matching iPhone or iPad app first.",
+            Self::MissingState => "This Mac has no readable App Store authorization database. Check the Mac App Store sign-in and that this Mac has established FairPlay authorization.",
             Self::PermissionDenied => "macOS did not allow the required authorization data to be read.",
             Self::InvalidState => "This Mac's authorization database has an unsupported format or unsafe file metadata.",
             Self::StateChanged => "App Store authorization changed while being read. Finish any App Store activity before retrying.",

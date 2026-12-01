@@ -6,7 +6,9 @@ use super::{
 };
 use crate::{
     fairplay::write_doctor_report,
+    fairplay_authorization,
     fairplay_collect::EnrollmentCollectOptions,
+    fairplay_ipa::{IpaDecryptResult, decrypt_ipa_with_authorization},
     fairplay_recover_capture::{RecoverCaptureOptions, RecoveryEngine},
 };
 use anyhow::{Result, bail};
@@ -15,6 +17,9 @@ use std::{path::PathBuf, time::Duration};
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub enum FairPlayRequest {
+    PrepareAuthorization {
+        import: Option<PathBuf>,
+    },
     Setup(Box<super::fairplay_setup::SetupRequest>),
     DecryptSaved {
         input: PathBuf,
@@ -62,8 +67,9 @@ pub enum FairPlayRequest {
 impl FairPlayRequest {
     pub fn label(&self) -> &'static str {
         match self {
+            Self::PrepareAuthorization { .. } => "Prepare offline authorization",
             Self::Setup(_) => "Prepare reusable decryption",
-            Self::DecryptSaved { .. } => "Decrypt with saved model",
+            Self::DecryptSaved { .. } => "Decrypt with saved authorization",
             Self::Inspect { .. } => "Inspect FairPlay materials",
             Self::Decrypt { .. } => "Decrypt IPA",
             Self::Collect { .. } => "Collect enrollment",
@@ -75,7 +81,9 @@ impl FairPlayRequest {
 pub fn execute(request: FairPlayRequest) -> Result<JobOutcome> {
     operation::check()?;
     match request {
-        FairPlayRequest::Setup(_) | FairPlayRequest::DecryptSaved { .. } => {
+        FairPlayRequest::PrepareAuthorization { .. }
+        | FairPlayRequest::Setup(_)
+        | FairPlayRequest::DecryptSaved { .. } => {
             bail!("saved FairPlay workflows require an application state directory")
         }
         FairPlayRequest::Inspect {
@@ -125,29 +133,7 @@ pub fn execute(request: FairPlayRequest) -> Result<JobOutcome> {
         } => {
             operation::stage(Stage::Decrypting)?;
             let result = decrypt(&input, &output, &model, Some(&report), force)?;
-            Ok(JobOutcome {
-                details: None,
-                summary: format!(
-                    "Processed {} encrypted images / {} pages. {} Apple CMS signature trust is not established.",
-                    result.encrypted_images,
-                    result.decrypted_pages,
-                    if result.plaintext_verified {
-                        "Plaintext passed pre-encryption page hashes for every image."
-                    } else {
-                        "Plaintext validation is unavailable for one or more images; see report."
-                    }
-                ),
-                artifacts: vec![
-                    Artifact {
-                        kind: ArtifactKind::DecryptedIpa,
-                        path: output,
-                    },
-                    Artifact {
-                        kind: ArtifactKind::Report,
-                        path: report,
-                    },
-                ],
-            })
+            Ok(decrypted_outcome(result, output, report))
         }
         FairPlayRequest::Collect {
             app,
@@ -238,6 +224,32 @@ pub fn execute(request: FairPlayRequest) -> Result<JobOutcome> {
     }
 }
 
+fn decrypted_outcome(result: IpaDecryptResult, output: PathBuf, report: PathBuf) -> JobOutcome {
+    JobOutcome {
+        details: None,
+        summary: format!(
+            "Processed {} encrypted images / {} pages. {} Apple CMS signature trust is not established.",
+            result.encrypted_images,
+            result.decrypted_pages,
+            if result.plaintext_verified {
+                "Plaintext passed pre-encryption page hashes for every image."
+            } else {
+                "Plaintext validation is unavailable for one or more images; see report."
+            }
+        ),
+        artifacts: vec![
+            Artifact {
+                kind: ArtifactKind::DecryptedIpa,
+                path: output,
+            },
+            Artifact {
+                kind: ArtifactKind::Report,
+                path: report,
+            },
+        ],
+    }
+}
+
 /// Compatibility-preserving diagnostic entry point shared by both front ends.
 pub fn inspect(
     capture: Option<&std::path::Path>,
@@ -279,12 +291,53 @@ pub fn execute_in(
 ) -> Result<JobOutcome> {
     let store = super::fairplay_setup::SavedModels::new(state_directory);
     match request {
+        FairPlayRequest::PrepareAuthorization { import } => {
+            let path = if let Some(input) = import {
+                operation::stage(Stage::Inspecting)?;
+                fairplay_authorization::import_saved(state_directory, &input)?
+            } else {
+                fairplay_authorization::export_saved(state_directory)?
+            };
+            Ok(JobOutcome {
+                summary: "FairPlay authorization saved privately. Each IPA's license is checked when you decrypt it.".into(),
+                artifacts: vec![Artifact { kind: ArtifactKind::Authorization, path }],
+                details: None,
+            })
+        }
         FairPlayRequest::Setup(request) => store.setup(*request),
         FairPlayRequest::DecryptSaved {
             input,
             output,
             report,
-        } => store.decrypt_saved(&input, output.as_deref(), report.as_deref()),
+        } => {
+            let authorization = fairplay_authorization::saved_path(state_directory);
+            if std::fs::symlink_metadata(&authorization)
+                .is_err_and(|error| error.kind() == std::io::ErrorKind::NotFound)
+            {
+                return store
+                    .decrypt_saved(&input, output.as_deref(), report.as_deref())
+                    .map_err(|error| {
+                        if matches!(
+                            error.downcast_ref(),
+                            Some(super::fairplay_setup::ModelProblem::Missing)
+                        ) {
+                            fairplay_authorization::AuthorizationProblem::Missing.into()
+                        } else {
+                            error
+                        }
+                    });
+            }
+            let output = output.unwrap_or_else(|| input.with_extension("decrypted.ipa"));
+            let report = report.unwrap_or_else(|| input.with_extension("decrypted.json"));
+            let result = decrypt_ipa_with_authorization(
+                &input,
+                &output,
+                &authorization,
+                Some(&report),
+                false,
+            )?;
+            Ok(decrypted_outcome(result, output, report))
+        }
         other => execute(other),
     }
 }

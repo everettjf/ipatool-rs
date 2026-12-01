@@ -40,7 +40,7 @@ impl DesktopWindow {
             let _=view.update(cx,|this,cx|{
                 this.fair.authorization_busy=false;
                 match result {
-                    Ok(status)=>{this.fair.authorization=Some(status);this.show_notice(if status==ipatool_authorization::Status::RequiresApproval {"macOS needs administrator approval. Open System Settings, allow IPATOOL-RS, then refresh access status."}else if remove {"Local authorization access was removed. Saved models remain private and can still be used."}else{"Local access status updated. Nothing was collected or started automatically."},cx);},
+                    Ok(status)=>{this.fair.authorization=Some(status);this.show_notice(if status==ipatool_authorization::Status::RequiresApproval {"macOS needs administrator approval. Open System Settings, allow IPATOOL-RS, then refresh access status."}else if remove {"Local authorization access was removed. Saved authorization can still be used."}else{"Local access status updated. Nothing was collected or started automatically."},cx);},
                     Err(error)=>this.show_notice(Failure::from_error(&error).message,cx),
                 }
                 cx.notify();
@@ -54,23 +54,24 @@ impl DesktopWindow {
         }
     }
 
-    pub(super) fn refresh_saved_models(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn refresh_saved_authorization(&mut self, cx: &mut Context<Self>) {
         self.refresh_authorization(cx);
-        self.fair.model_status_generation = self.fair.model_status_generation.wrapping_add(1);
-        let generation = self.fair.model_status_generation;
-        self.fair.checking_models = true;
+        self.fair.saved_authorization_generation =
+            self.fair.saved_authorization_generation.wrapping_add(1);
+        let generation = self.fair.saved_authorization_generation;
+        self.fair.checking_saved_authorization = true;
         let session = self.session.clone();
-        let work = cx.background_spawn(async move { session.saved_model_count() });
+        let work = cx.background_spawn(async move { session.has_saved_fairplay_authorization() });
         cx.spawn(async move |view, cx| {
             let result = work
                 .await
-                .map_err(|_| "Saved models need attention. Review Advanced tools.".to_owned());
+                .map_err(|_| "Saved FairPlay authorization needs attention.".to_owned());
             let _ = view.update(cx, |this, cx| {
-                if generation != this.fair.model_status_generation {
+                if generation != this.fair.saved_authorization_generation {
                     return;
                 }
-                this.fair.saved_models = Some(result);
-                this.fair.checking_models = false;
+                this.fair.saved_authorization = Some(result);
+                this.fair.checking_saved_authorization = false;
                 cx.notify();
             });
         })
@@ -138,7 +139,7 @@ impl DesktopWindow {
         };
         let mut followup = TaskRecord::new(
             id,
-            "Decrypt downloaded IPA with saved model".into(),
+            "Decrypt downloaded IPA with saved authorization".into(),
             JobRequest::FairPlay(FairPlayRequest::DecryptSaved {
                 input,
                 output: None,
@@ -148,6 +149,26 @@ impl DesktopWindow {
         );
         followup.parent_task = Some(parent);
         self.journal.tasks.push(followup);
+    }
+
+    pub(super) fn open_authorization_setup(
+        &mut self,
+        ipa: Option<PathBuf>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.set_fair_mode(FairMode::Authorization, window, cx);
+        self.fair.advanced = false;
+        self.fair
+            .authorization_file
+            .update(cx, |field, cx| field.set_value("", window, cx));
+        if let Some(ipa) = ipa {
+            self.fair.input.update(cx, |field, cx| {
+                field.set_value(ipa.to_string_lossy().into_owned(), window, cx)
+            });
+        }
+        self.page = Page::FairPlay;
+        self.shell_focus.focus(window);
     }
 
     pub(super) fn open_setup(

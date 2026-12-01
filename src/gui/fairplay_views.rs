@@ -21,21 +21,119 @@ impl DesktopWindow {
         )
     }
 
+    fn local_access_controls(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        use ipatool_authorization::Status;
+        let access = match self.fair.authorization {
+            None => "Checking local access status...",
+            Some(Status::Enabled) => {
+                "Local access is approved. Preparation reads only the fixed App Store authorization databases when needed."
+            }
+            Some(Status::NotRegistered) => {
+                "Local access is not enabled. If macOS protects these files, allow access here, then approve IPATOOL-RS in System Settings."
+            }
+            Some(Status::RequiresApproval) => {
+                "macOS is waiting for administrator approval. Allow IPATOOL-RS in Login Items & Extensions, then refresh this status."
+            }
+            Some(Status::SigningRequired) => {
+                "Protected access requires the Developer ID signed app."
+            }
+            Some(Status::Unsupported) => "Protected access requires macOS 13 or later.",
+            Some(Status::NotFound) => {
+                "macOS could not locate an active helper for this app. Keep the complete signed app in Applications, then register local access or refresh its status."
+            }
+        };
+        let enabled = !self.fair.authorization_busy && !self.account_busy();
+        v_flex()
+            .gap_2()
+            .child(div().child("Local authorization access"))
+            .child(muted(access, cx))
+            .child(
+                h_flex()
+                    .gap_2()
+                    .when(
+                        matches!(
+                            self.fair.authorization,
+                            Some(Status::NotRegistered | Status::NotFound)
+                        ),
+                        |row| {
+                            row.child(
+                                Button::new("allow-local-access")
+                                    .small()
+                                    .label("Allow local access...")
+                                    .disabled(!enabled)
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.change_authorization(false, cx)
+                                    })),
+                            )
+                        },
+                    )
+                    .when(
+                        self.fair.authorization == Some(Status::RequiresApproval),
+                        |row| {
+                            row.child(
+                                Button::new("authorization-settings")
+                                    .small()
+                                    .label("Open System Settings")
+                                    .disabled(!enabled)
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.open_authorization_settings(cx)
+                                    })),
+                            )
+                        },
+                    )
+                    .child(
+                        Button::new("refresh-local-access")
+                            .small()
+                            .label("Refresh access status")
+                            .disabled(!enabled)
+                            .on_click(cx.listener(|this, _, _, cx| this.refresh_authorization(cx))),
+                    )
+                    .when(
+                        matches!(
+                            self.fair.authorization,
+                            Some(Status::Enabled | Status::RequiresApproval)
+                        ),
+                        |row| {
+                            row.child(
+                                Button::new("remove-local-access")
+                                    .small()
+                                    .label("Remove access")
+                                    .disabled(!enabled)
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.change_authorization(true, cx)
+                                    })),
+                            )
+                        },
+                    ),
+            )
+    }
+
     pub(super) fn fairplay_guided_view(&self, cx: &mut Context<Self>) -> AnyElement {
         let setup = self.fair.mode == FairMode::Setup;
+        let authorization = self.fair.mode == FairMode::Authorization;
         let step = self.fair.setup_step;
-        let status = match &self.fair.saved_models {
-            Some(Ok(0)) => "Not prepared yet. Set up once to reuse your authorization.".to_owned(),
-            Some(Ok(count)) => format!(
-                "{count} private model(s) saved. Each IPA is matched by its authorization, not its app name."
-            ),
+        let status = match &self.fair.saved_authorization {
+            Some(Ok(false)) => "Export or import FairPlay authorization to get started.".to_owned(),
+            Some(Ok(true)) => "Saved FairPlay authorization is available.".to_owned(),
             Some(Err(error)) => error.clone(),
-            None => "Saved models are checked in the background when you open FairPlay.".into(),
+            None => "Checking saved FairPlay authorization...".into(),
         };
-        let mut form = v_flex().gap_4().flex_shrink_0()
-            .child(div().text_2xl().child(if setup { "Prepare reusable decryption" } else { "Download, then decrypt automatically" }))
-            .child(muted(if setup { "Complete this preparation once for an App Store enrollment. Matching IPAs can then reuse the saved model." } else { "A saved model is selected from the IPA's authorization. You do not need to choose a model for each app." }, cx));
-        if setup {
+        let mut form = v_flex()
+            .gap_4()
+            .flex_shrink_0()
+            .child(div().text_2xl().child(if authorization {
+                "Prepare offline decryption"
+            } else if setup {
+                "Prepare a model with a sample"
+            } else {
+                "Download, then decrypt automatically"
+            }));
+        if authorization {
+            form = form
+                .child(muted("Sign in to the Mac App Store with the account that obtained the IPAs. Export the Mac's existing FairPlay authorization once. Each IPA's license is checked when you decrypt it.", cx))
+                .child(self.local_access_controls(cx))
+                .child(muted("Keep the authorization file private. To re-export, move the previous file out of the FairPlay folder first.", cx));
+        } else if setup {
             form = form.child(
                 h_flex().gap_2().flex_wrap().children(
                     [
@@ -69,96 +167,7 @@ impl DesktopWindow {
                         .child(muted("Preparation checks this Mac's authorization format and validates the model with your sample IPA. Unsupported or ambiguous authorization data stops preparation; creating a new account does not guarantee success.", cx))
                         .child(muted("Already have a model? Continue and import it under Advanced options with a sample IPA. No local collection is needed for an import.", cx))
                         .child(muted("This Mac's authorization format must be supported. Local access uses a separate signed helper; this interface stays unprivileged. No Apple password is sent to the helper.", cx)));
-                    use ipatool_authorization::Status;
-                    let access = match self.fair.authorization {
-                        None => "Checking local access status...",
-                        Some(Status::Enabled) => {
-                            "Local access is approved. Preparation reads only the fixed App Store authorization databases when needed."
-                        }
-                        Some(Status::NotRegistered) => {
-                            "Local access is not enabled. If macOS protects these files, allow access here, then approve IPATOOL-RS in System Settings."
-                        }
-                        Some(Status::RequiresApproval) => {
-                            "macOS is waiting for administrator approval. Allow IPATOOL-RS in Login Items & Extensions, then refresh this status."
-                        }
-                        Some(Status::SigningRequired) => {
-                            "This build cannot request protected access. Use the Developer ID signed build, use already-readable files, or import an existing model."
-                        }
-                        Some(Status::Unsupported) => {
-                            "Automatic protected access requires macOS 13 or later. You can import an existing matching model instead."
-                        }
-                        Some(Status::NotFound) => {
-                            "macOS could not locate an active helper for this app. Keep the complete signed app in Applications, then register local access or refresh its status."
-                        }
-                    };
-                    let enabled = !self.fair.authorization_busy && !self.account_busy();
-                    form = form.child(
-                        v_flex()
-                            .gap_2()
-                            .child(div().child("Local authorization access"))
-                            .child(muted(access, cx))
-                            .child(
-                                h_flex()
-                                    .gap_2()
-                                    .when(
-                                        matches!(
-                                            self.fair.authorization,
-                                            Some(Status::NotRegistered | Status::NotFound)
-                                        ),
-                                        |row| {
-                                            row.child(
-                                                Button::new("allow-local-access")
-                                                    .small()
-                                                    .label("Allow local access...")
-                                                    .disabled(!enabled)
-                                                    .on_click(cx.listener(|this, _, _, cx| {
-                                                        this.change_authorization(false, cx)
-                                                    })),
-                                            )
-                                        },
-                                    )
-                                    .when(
-                                        self.fair.authorization == Some(Status::RequiresApproval),
-                                        |row| {
-                                            row.child(
-                                                Button::new("authorization-settings")
-                                                    .small()
-                                                    .label("Open System Settings")
-                                                    .disabled(!enabled)
-                                                    .on_click(cx.listener(|this, _, _, cx| {
-                                                        this.open_authorization_settings(cx)
-                                                    })),
-                                            )
-                                        },
-                                    )
-                                    .child(
-                                        Button::new("refresh-local-access")
-                                            .small()
-                                            .label("Refresh access status")
-                                            .disabled(!enabled)
-                                            .on_click(cx.listener(|this, _, _, cx| {
-                                                this.refresh_authorization(cx)
-                                            })),
-                                    )
-                                    .when(
-                                        matches!(
-                                            self.fair.authorization,
-                                            Some(Status::Enabled | Status::RequiresApproval)
-                                        ),
-                                        |row| {
-                                            row.child(
-                                                Button::new("remove-local-access")
-                                                    .small()
-                                                    .label("Remove access")
-                                                    .disabled(!enabled)
-                                                    .on_click(cx.listener(|this, _, _, cx| {
-                                                        this.change_authorization(true, cx)
-                                                    })),
-                                            )
-                                        },
-                                    ),
-                            ),
-                    );
+                    form = form.child(self.local_access_controls(cx));
                 }
                 1 => {
                     form = form
@@ -186,19 +195,20 @@ impl DesktopWindow {
                 .child(div().child("Reusable authorization"))
                 .child(muted(status, cx))
                 .child(h_flex().gap_2().flex_wrap()
-                    .child(Button::new("start-setup").label("Prepare a model...").debug_selector(|| "fairplay-start-setup".into()).on_click(cx.listener(|this, _, window, cx| this.open_setup(None, window, cx))))
-                    .child(Button::new("refresh-models").small().label("Refresh").disabled(self.fair.checking_models).on_click(cx.listener(|this, _, _, cx| this.refresh_saved_models(cx))))))
+                    .child(Button::new("start-setup").label("Prepare authorization...").debug_selector(|| "fairplay-start-setup".into()).on_click(cx.listener(|this, _, window, cx| this.open_authorization_setup(None, window, cx))))
+                    .child(Button::new("refresh-saved-authorization").small().label("Refresh").disabled(self.fair.checking_saved_authorization).on_click(cx.listener(|this, _, _, cx| this.refresh_saved_authorization(cx))))))
                 .child(h_flex().child(Button::new("auto-decrypt").selected(self.preferences.auto_decrypt)
                     .label(if self.preferences.auto_decrypt { "Automatic decryption: On" } else { "Automatic decryption: Off" })
                     .debug_selector(|| "fairplay-auto-decrypt".into()).on_click(cx.listener(|this, _, _, cx| this.toggle_auto_decrypt(cx)))))
-                .child(muted("New IPA downloads create a separate decryption task when this is on. Missing or mismatched models leave the original download intact and offer preparation. PKG downloads are unaffected.", cx))
-                .child(self.guided_path("Decrypt an existing IPA (optional)", "You can also choose an already downloaded IPA here. A saved model is matched automatically when you start.", &self.fair.input, false, false, cx));
+                .child(muted("New IPA downloads create a separate decryption task when this is on. Failed decryption preserves the original download. PKG downloads are unaffected.", cx))
+                .child(self.guided_path("Decrypt an existing IPA", "Choose an IPA to check its license and decrypt it using saved authorization.", &self.fair.input, false, false, cx));
         }
         if !setup || step == 1 {
             form = form.child(
                 h_flex().child(
                     Button::new("guided-advanced")
                         .small()
+                        .debug_selector(|| "fairplay-advanced-options".into())
                         .label(if self.fair.advanced {
                             "Hide advanced options"
                         } else {
@@ -211,7 +221,27 @@ impl DesktopWindow {
                 ),
             );
             if self.fair.advanced {
-                if setup {
+                if authorization {
+                    form = form
+                        .child(self.guided_path(
+                            "Authorization file",
+                            "Choose an authorization.fpauth file exported by IPATOOL-RS.",
+                            &self.fair.authorization_file,
+                            false,
+                            false,
+                            cx,
+                        ))
+                        .child(
+                            h_flex().child(
+                                Button::new("import-authorization")
+                                    .label("Import authorization")
+                                    .debug_selector(|| "fairplay-import-authorization".into())
+                                    .on_click(cx.listener(|this, _, window, cx| {
+                                        this.submit_authorization_import(window, cx);
+                                    })),
+                            ),
+                        );
+                } else if setup {
                     form = form.child(self.recovery_engine_control(cx))
                         .child(muted("Normally use Current recovery and leave these fields empty. Importing a model validates it with your sample IPA. Compatibility images, startup profiles and IOKit data are only used by explicit Legacy recovery; they are never tried after a Current failure.", cx));
                     for (title, input, directory) in [
@@ -304,9 +334,18 @@ impl DesktopWindow {
                 .child(h_flex().gap_2().flex_wrap().children([(FairMode::Inspect, "Inspect files"), (FairMode::Collect, "Collect only"), (FairMode::Recover, "Recover only"), (FairMode::Decrypt, "Choose model manually")].into_iter().enumerate().map(|(index, (mode, text))| {
                     Button::new(("expert-step", index)).small().label(text).on_click(cx.listener(move |this, _, window, cx| this.set_fair_mode(mode, window, cx)))
                 })))
-                .child(h_flex().child(Button::new("saved-model-folder").small().label("Show private model folder").on_click(cx.listener(|this, _, _, cx| { cx.reveal_path(&this.session.directory().join("fairplay-models")); }))));
+                .child(h_flex().gap_2().flex_wrap()
+                    .child(Button::new("sample-setup").small().label("Prepare a model with a sample").on_click(cx.listener(|this, _, window, cx| this.open_setup(None, window, cx))))
+                    .child(Button::new("saved-model-folder").small().label("Show private model folder").on_click(cx.listener(|this, _, _, cx| { cx.reveal_path(&this.session.directory().join("fairplay-models")); })))
+                    .child(Button::new("saved-authorization-file").small().label("Show authorization file").on_click(cx.listener(|this, _, _, cx| {
+                        let path = ipatool_rs::fairplay_authorization::saved_path(this.session.directory());
+                        if path.is_file() {
+                            cx.reveal_path(&path);
+                        } else {
+                            this.show_notice("Export or import FairPlay authorization first.", cx);
+                        }
+                    }))));
         }
-        form = form.child(muted("Experimental: system support and matching authorization are required. Models stay private. Managed storage is currently available on macOS/Linux; Windows private-file permission support remains open.", cx).text_sm());
         v_flex()
             .flex_1()
             .min_w_0()
@@ -321,22 +360,20 @@ impl DesktopWindow {
                         Button::new("saved-decryption")
                             .small()
                             .label("Decrypt IPAs")
-                            .selected(!setup)
+                            .selected(!setup && !authorization)
                             .on_click(cx.listener(|this, _, window, cx| {
                                 this.set_fair_mode(FairMode::Saved, window, cx);
-                                this.refresh_saved_models(cx);
+                                this.refresh_saved_authorization(cx);
                             })),
                     )
                     .child(
                         Button::new("model-preparation")
                             .small()
                             .label("First-time preparation")
-                            .selected(setup)
-                            .on_click(
-                                cx.listener(|this, _, window, cx| {
-                                    this.open_setup(None, window, cx)
-                                }),
-                            ),
+                            .selected(authorization)
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                this.open_authorization_setup(None, window, cx)
+                            })),
                     ),
             )
             .child(
@@ -392,7 +429,9 @@ impl DesktopWindow {
                         Button::new("run-guided-fairplay")
                             .primary()
                             .debug_selector(|| "fairplay-submit".into())
-                            .label(if setup {
+                            .label(if authorization {
+                                "Export authorization"
+                            } else if setup {
                                 if step == 0 {
                                     "Continue"
                                 } else if step == 1 {
@@ -401,7 +440,7 @@ impl DesktopWindow {
                                     "Prepare and save model"
                                 }
                             } else {
-                                "Decrypt using saved model"
+                                "Decrypt IPA"
                             })
                             .on_click(cx.listener(move |this, _, window, cx| {
                                 if setup && step < 2 {
