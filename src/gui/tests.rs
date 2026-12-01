@@ -25,6 +25,8 @@ struct FixtureSession {
     directory: PathBuf,
     generation: AtomicU64,
     login_calls: Mutex<Vec<(bool, bool)>>,
+    login_preparations: AtomicU64,
+    fail_next_login_preparation: AtomicBool,
     purchases: Mutex<Vec<(usize, Option<Platform>)>>,
     catalogs: Mutex<Vec<ipatool_rs::application::catalog::Query>>,
     account_country: Mutex<String>,
@@ -43,6 +45,8 @@ impl FixtureSession {
             directory,
             generation: AtomicU64::new(1),
             login_calls: Mutex::new(Vec::new()),
+            login_preparations: AtomicU64::new(0),
+            fail_next_login_preparation: AtomicBool::new(false),
             purchases: Mutex::new(Vec::new()),
             catalogs: Mutex::new(Vec::new()),
             account_country: Mutex::new("US".into()),
@@ -57,7 +61,6 @@ impl FixtureSession {
     }
     fn account() -> AccountView {
         AccountView {
-            name: "Fixture Account".into(),
             email: "fixture@example.invalid".into(),
             country: "US".into(),
         }
@@ -118,6 +121,16 @@ impl DesktopSession for FixtureSession {
     }
     fn account_identity(&self) -> Option<String> {
         Some("fixture-account-and-storefront".into())
+    }
+    fn prepare_login_resources(&self) -> Result<()> {
+        self.login_preparations.fetch_add(1, Ordering::SeqCst);
+        if self
+            .fail_next_login_preparation
+            .swap(false, Ordering::SeqCst)
+        {
+            anyhow::bail!("fixture resource preparation failed");
+        }
+        Ok(())
     }
     fn load(&self, force_file: bool, passphrase: Option<String>) -> Result<Option<AccountView>> {
         if force_file && passphrase.as_deref() != Some("fixture-store-passphrase") {
@@ -1697,6 +1710,84 @@ fn inspection_followup_restores_checked_materials_without_starting_private_work(
         })
     });
     assert!(session.jobs.lock().unwrap().is_empty());
+}
+
+#[gpui::test]
+fn opening_sign_in_prepares_once_and_submit_waits_for_it(cx: &mut TestAppContext) {
+    let (_directory, view, session, mut cx) = setup(cx);
+    cx.update(|window, cx| {
+        view.update(cx, |this, cx| {
+            this.open_account(window, cx);
+            assert!(matches!(
+                this.account_form.login_resources,
+                super::LoginResources::Preparing { .. }
+            ));
+            assert!(!this.account_busy());
+            this.account_form.email.update(cx, |input, cx| {
+                input.set_value("fixture@example.invalid", window, cx)
+            });
+            this.account_form.password.update(cx, |input, cx| {
+                input.set_value("fixture-password", window, cx)
+            });
+            this.submit_account(false, window, cx);
+            assert!(this.account_form.busy);
+            assert!(session.login_calls.lock().unwrap().is_empty());
+        })
+    });
+    cx.run_until_parked();
+    assert_eq!(session.login_preparations.load(Ordering::SeqCst), 1);
+    assert_eq!(*session.login_calls.lock().unwrap(), vec![(true, false)]);
+    cx.update(|_, cx| {
+        view.update(cx, |this, _| {
+            assert!(matches!(
+                this.account_form.login_resources,
+                super::LoginResources::Ready
+            ));
+            assert!(this.account_form.verifying);
+        })
+    });
+}
+
+#[gpui::test]
+fn a_failed_sign_in_preparation_can_retry_before_authenticating(cx: &mut TestAppContext) {
+    let (_directory, view, session, mut cx) = setup(cx);
+    session
+        .fail_next_login_preparation
+        .store(true, Ordering::SeqCst);
+    cx.update(|window, cx| {
+        view.update(cx, |this, cx| {
+            this.open_account(window, cx);
+            this.account_form.email.update(cx, |input, cx| {
+                input.set_value("fixture@example.invalid", window, cx)
+            });
+            this.account_form.password.update(cx, |input, cx| {
+                input.set_value("fixture-password", window, cx)
+            });
+            this.submit_account(false, window, cx);
+        })
+    });
+    cx.run_until_parked();
+    assert_eq!(session.login_preparations.load(Ordering::SeqCst), 1);
+    assert!(session.login_calls.lock().unwrap().is_empty());
+    cx.update(|window, cx| {
+        view.update(cx, |this, cx| {
+            assert!(matches!(
+                this.account_form.login_resources,
+                super::LoginResources::Retry
+            ));
+            assert_eq!(
+                this.account_form.error.as_ref().unwrap().title,
+                "Could not prepare sign-in resources"
+            );
+            this.account_form.password.update(cx, |input, cx| {
+                input.set_value("fixture-password", window, cx)
+            });
+            this.submit_account(false, window, cx);
+        })
+    });
+    cx.run_until_parked();
+    assert_eq!(session.login_preparations.load(Ordering::SeqCst), 2);
+    assert_eq!(*session.login_calls.lock().unwrap(), vec![(true, false)]);
 }
 
 #[gpui::test]

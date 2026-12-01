@@ -4,6 +4,8 @@ use std::{
     fs,
     io::{Read, Write},
     path::{Path, PathBuf},
+    sync::{Mutex, TryLockError},
+    time::Duration,
 };
 
 use anyhow::{Context, Result, bail};
@@ -13,6 +15,8 @@ use crate::{
     dyld_export::export_image, sap_aea::AeaReader, sap_archive::PinnedRestore,
     sap_system_os::SystemOsCache,
 };
+
+static CACHE_DOWNLOAD: Mutex<()> = Mutex::new(());
 
 const CACHE_DIRECTORY: &str = "apple-assets-macos-27-26A434-arm64-v1";
 const FILE_SYSTEM_IMAGE_SIZE: u64 = 14_189_330_432;
@@ -70,10 +74,13 @@ pub struct SapFrameworkAssets {
 impl SapFrameworkAssets {
     pub fn download_pinned() -> Result<Self> {
         let restore = PinnedRestore::open().context("open pinned macOS restore archive")?;
-        Self::download_from_restore(&restore)
+        Self::download_from_restore(&restore, |_| {})
     }
 
-    fn download_from_restore(restore: &PinnedRestore) -> Result<Self> {
+    fn download_from_restore(
+        restore: &PinnedRestore,
+        on_extracted: impl Fn(usize),
+    ) -> Result<Self> {
         let image = AeaReader::open(&restore.remote, restore.file_system)
             .context("open encrypted macOS filesystem")?;
         if image.size() != FILE_SYSTEM_IMAGE_SIZE {
@@ -84,7 +91,7 @@ impl SapFrameworkAssets {
         }
         let mut volume = apfs::ApfsVolume::open(image).context("open macOS APFS volume")?;
         let mut files = Vec::with_capacity(FRAMEWORK_PATHS.len());
-        for (path, spec) in FRAMEWORK_PATHS.into_iter().zip(&SPECS[1..]) {
+        for (index, (path, spec)) in FRAMEWORK_PATHS.into_iter().zip(&SPECS[1..]).enumerate() {
             crate::application::operation::check()?;
             let stat = volume
                 .stat(path)
@@ -103,6 +110,7 @@ impl SapFrameworkAssets {
                 .with_context(|| format!("extract Apple SAP asset {}", spec.name))?;
             validate_file(*spec, &data)?;
             files.push(data);
+            on_extracted(index + 1);
         }
         let mut files = files.into_iter();
         Ok(Self {
@@ -124,14 +132,35 @@ impl SapAssetBundle {
         if let Ok(bundle) = Self::load_from(&directory) {
             return Ok(bundle);
         }
+        // Opening the login form and loading a saved account can overlap.
+        // Only one in-process caller should populate the shared cache.
+        let _download = loop {
+            crate::application::operation::check()?;
+            match CACHE_DOWNLOAD.try_lock() {
+                Ok(guard) => break guard,
+                Err(TryLockError::WouldBlock) => {
+                    crate::application::operation::sleep(Duration::from_millis(100))
+                }
+                Err(TryLockError::Poisoned(_)) => bail!("Apple framework cache lock failed"),
+            }
+        };
+        if let Ok(bundle) = Self::load_from(&directory) {
+            return Ok(bundle);
+        }
         let bundle = Self::download_pinned()?;
         bundle.save_to(&directory)?;
         Ok(bundle)
     }
 
     pub fn download_pinned() -> Result<Self> {
+        use crate::application::operation::{Stage, progress};
+
+        let report = |completed| {
+            progress(Stage::Preparing, completed as u64, Some(SPECS.len() as u64));
+        };
+        report(0);
         let restore = PinnedRestore::open().context("open pinned macOS restore archive")?;
-        let frameworks = SapFrameworkAssets::download_from_restore(&restore)?;
+        let frameworks = SapFrameworkAssets::download_from_restore(&restore, report)?;
         let mut system_os = SystemOsCache::open(&restore)?;
         let apple_media_services = export_image(&mut system_os, APPLE_MEDIA_SERVICES_IMAGE)
             .context("extract AppleMediaServices from SystemOS shared cache")?;
@@ -142,6 +171,7 @@ impl SapAssetBundle {
             core_fp_icxs: frameworks.core_fp_icxs,
         };
         bundle.validate()?;
+        report(SPECS.len());
         Ok(bundle)
     }
 

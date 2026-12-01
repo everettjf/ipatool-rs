@@ -26,7 +26,6 @@ use std::{
 
 #[derive(Clone)]
 pub struct AccountView {
-    pub name: String,
     pub email: String,
     pub country: String,
 }
@@ -59,6 +58,9 @@ pub trait DesktopSession: Send + Sync {
     ) -> Result<Vec<ipatool_rs::App>>;
     fn generation(&self) -> u64;
     fn account_identity(&self) -> Option<String>;
+    fn prepare_login_resources(&self) -> Result<()> {
+        Ok(())
+    }
     fn load(&self, force_file: bool, passphrase: Option<String>) -> Result<Option<AccountView>>;
     fn login(
         &self,
@@ -85,7 +87,6 @@ pub trait DesktopSession: Send + Sync {
 impl AccountView {
     fn from_account(account: &Account) -> Self {
         Self {
-            name: account.name.clone(),
             email: account.email.clone(),
             country: ipatool_rs::storefront::country_code_from_storefront(&account.store_front)
                 .unwrap_or("Unknown")
@@ -303,6 +304,9 @@ impl DesktopSession for Session {
     }
     fn account_identity(&self) -> Option<String> {
         Session::account_identity(self)
+    }
+    fn prepare_login_resources(&self) -> Result<()> {
+        ipatool_rs::sap_assets::SapAssetBundle::load_or_download().map(|_| ())
     }
     fn load(&self, force_file: bool, passphrase: Option<String>) -> Result<Option<AccountView>> {
         Session::load(self, force_file, passphrase)

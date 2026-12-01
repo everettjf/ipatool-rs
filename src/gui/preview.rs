@@ -67,7 +67,6 @@ impl PreviewSession {
         self.authenticated.store(true, Ordering::SeqCst);
         self.generation.fetch_add(1, Ordering::SeqCst);
         AccountView {
-            name: "Fixture Account".into(),
             email: "fixture@example.invalid".into(),
             country: "US".into(),
         }

@@ -1,4 +1,5 @@
 use super::*;
+use gpui_component::{progress::Progress as ProgressBar, spinner::Spinner};
 
 fn task_display_title(title: &str, request: &JobRequest) -> String {
     if let JobRequest::FairPlay(request) = request {
@@ -725,6 +726,11 @@ impl DesktopWindow {
         let busy = self.account_form.busy;
         let verifying = self.account_form.verifying;
         let unlocking = self.account_form.unlocking_saved;
+        let loading_saved = self.account_form.loading_saved;
+        let has_account = self.account.is_some() && !self.account_form.reauthenticating;
+        let show_resources = !has_account && !unlocking && !verifying && !loading_saved;
+        let resources = &self.account_form.login_resources;
+        let preparing = show_resources && matches!(resources, LoginResources::Preparing { .. });
         let reserved = self.account_busy();
         let mut body = v_flex().gap_3();
         if let Some(error) = &self.account_form.error {
@@ -733,43 +739,101 @@ impl DesktopWindow {
         if let Some(account) = &self.account
             && !self.account_form.reauthenticating
         {
-            body = body.child(div().text_lg().child(account.name.clone())).child(account.email.clone())
-                .child(muted(format!("Account storefront: {}. Saved credentials are checked by each Store operation.", account.country), cx))
-                .child(Button::new("reauthenticate-account").label("Sign in again...").disabled(self.account_busy()).on_click(cx.listener(|this, _, window, cx| {
-                    this.begin_reauthentication(window, cx);
-                })))
-                .child(Button::new("remove-local-account").label("Remove saved credentials...").disabled(self.account_busy()).on_click(cx.listener(|this, _, window, cx| this.revoke_account(window, cx))));
-        } else if unlocking {
+            body = body
+                .child(
+                    h_flex()
+                        .gap_2()
+                        .items_center()
+                        .child(Icon::new(IconName::CircleCheck).small())
+                        .child("Signed in to the App Store"),
+                )
+                .child(muted(format!("Storefront: {}", account.country), cx))
+                .child(
+                    Button::new("reauthenticate-account")
+                        .label("Sign in again...")
+                        .disabled(self.account_busy())
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.begin_reauthentication(window, cx);
+                        })),
+                )
+                .child(
+                    Button::new("remove-local-account")
+                        .label("Remove saved credentials...")
+                        .disabled(self.account_busy())
+                        .on_click(
+                            cx.listener(|this, _, window, cx| this.revoke_account(window, cx)),
+                        ),
+                );
+        } else if unlocking && !busy {
             body = body
                 .child(label("ENCRYPTED FILE-STORE PASSPHRASE", cx))
-                .child(Input::new(&self.account_form.passphrase).disabled(busy))
+                .child(Input::new(&self.account_form.passphrase))
                 .child(muted("Unlock the account saved on this computer. This passphrase is separate from your Apple ID password.", cx))
                 .child(Button::new("unlock-sign-in-instead").ghost().label("Sign in instead...").disabled(busy).on_click(cx.listener(|this, _, window, cx| {
                     this.clear_secrets(window, cx);
                     this.account_form.error = None;
+                    this.prepare_login_resources(cx);
                     this.account_form.email.update(cx, |input, cx| input.focus(window, cx));
                     cx.notify();
                 })));
-        } else if self.account_form.verifying {
+        } else if verifying && !busy {
             body = body
-                .child(muted(
-                    format!("Account: {}", self.account_form.email.read(cx).value()),
-                    cx,
-                ))
                 .child(label("SIX-DIGIT CODE FROM A TRUSTED DEVICE", cx))
-                .child(Input::new(&self.account_form.code).disabled(busy))
-                .when(busy, |view| {
-                    view.child(muted("Checking verification code...", cx))
-                });
-        } else {
+                .child(Input::new(&self.account_form.code));
+        } else if !busy {
             body = body.child(muted("Browsing is public. Account credentials are required for purchases and downloads. System storage may ask for authorization.", cx))
-                .child(Input::new(&self.account_form.email).disabled(busy || self.account_form.verifying))
-                .when(!self.account_form.verifying, |view| view.child(Input::new(&self.account_form.password).disabled(busy)))
-                .when(self.account_form.verifying, |view| view.child(label("VERIFICATION CODE FROM A TRUSTED DEVICE", cx)).child(Input::new(&self.account_form.code).disabled(busy)))
-                .child(Button::new("file-storage").small().label(if self.account_form.force_file { "Encrypted file storage enabled" } else { "Use encrypted file storage" }).selected(self.account_form.force_file).disabled(busy || self.account_form.verifying).on_click(cx.listener(|this, _, _, cx| { this.account_form.force_file = !this.account_form.force_file; cx.notify(); })))
-                .when(self.account_form.force_file && !self.account_form.verifying, |view| view.child(Input::new(&self.account_form.passphrase).disabled(busy)).child(muted("The file-store passphrase is separate from your Apple ID password. Existing storage is kept in its current format.", cx)))
-                .when(busy, |view| view.child(muted("Preparing authentication and communicating with Apple. First-time resource setup may take a few minutes.", cx)))
-                .child(Button::new("load-account").label("Load saved account / unlock").disabled(self.account_busy()).on_click(cx.listener(|this, _, window, cx| this.submit_account(true, window, cx))));
+                .child(Input::new(&self.account_form.email))
+                .child(Input::new(&self.account_form.password))
+                .child(Button::new("file-storage").small().label(if self.account_form.force_file { "Encrypted file storage enabled" } else { "Use encrypted file storage" }).selected(self.account_form.force_file).on_click(cx.listener(|this, _, _, cx| { this.account_form.force_file = !this.account_form.force_file; cx.notify(); })))
+                .when(self.account_form.force_file, |view| view.child(Input::new(&self.account_form.passphrase)).child(muted("The file-store passphrase is separate from your Apple ID password. Existing storage is kept in its current format.", cx)))
+                .child(Button::new("load-account").label("Load saved account / unlock").disabled(reserved).on_click(cx.listener(|this, _, window, cx| this.submit_account(true, window, cx))));
+        }
+        let busy_label = if loading_saved {
+            "Loading saved account..."
+        } else if preparing {
+            "Preparing Apple sign-in resources..."
+        } else if verifying {
+            "Checking verification code..."
+        } else {
+            "Contacting Apple..."
+        };
+        if let LoginResources::Preparing { progress, .. } = resources
+            && preparing
+        {
+            body = body.child(
+                h_flex()
+                    .gap_2()
+                    .items_center()
+                    .child(Spinner::new().small())
+                    .child(muted(busy_label, cx)),
+            );
+            if let Some(Progress {
+                completed,
+                total: Some(total),
+                ..
+            }) = progress.lock().ok().and_then(|current| *current)
+                && total > 0
+            {
+                body = body
+                    .child(ProgressBar::new().value(completed as f32 * 100. / total as f32))
+                    .child(muted(
+                        format!("{completed} of {total} resources verified"),
+                        cx,
+                    ));
+            }
+        } else if busy && !has_account {
+            body = body.child(
+                h_flex()
+                    .gap_2()
+                    .items_center()
+                    .child(Spinner::new().small())
+                    .child(muted(busy_label, cx)),
+            );
+        } else if show_resources
+            && matches!(resources, LoginResources::Retry)
+            && self.account_form.error.is_none()
+        {
+            body = body.child(muted("Resource preparation failed. Continue to retry.", cx));
         }
         if reserved && !busy {
             body = body.child(muted("Another operation is running. Account changes will be available when it finishes or stops safely.", cx));
@@ -777,7 +841,6 @@ impl DesktopWindow {
         let view = cx.entity().downgrade();
         let submit_view = view.clone();
         let close_view = view.clone();
-        let has_account = self.account.is_some() && !self.account_form.reauthenticating;
         dialog
             .margin_top(px(24.))
             .max_h(window.viewport_size().height - px(96.))
@@ -838,14 +901,10 @@ impl DesktopWindow {
                         Button::new("sign-in-account")
                             .debug_selector(|| "account-footer-submit".into())
                             .primary()
-                            .label(if busy && unlocking {
-                                "Unlocking..."
+                            .label(if busy {
+                                "Please wait..."
                             } else if unlocking {
                                 "Unlock and continue"
-                            } else if busy && verifying {
-                                "Verifying..."
-                            } else if busy {
-                                "Signing in..."
                             } else {
                                 "Continue"
                             })

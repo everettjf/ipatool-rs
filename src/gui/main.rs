@@ -18,6 +18,7 @@ mod session;
 mod tests;
 mod views;
 
+use futures_util::future::Shared;
 use gpui::{prelude::*, *};
 use gpui_component::{
     ActiveTheme, Disableable, Icon, IconName, Root, Selectable, Sizable, WindowExt,
@@ -100,6 +101,27 @@ enum FairMode {
     Recover,
 }
 
+type LoginResourceTask = Shared<Task<Result<(), Failure>>>;
+
+enum LoginResources {
+    Unchecked,
+    Preparing {
+        task: LoginResourceTask,
+        operation: Operation,
+        progress: Arc<Mutex<Option<Progress>>>,
+    },
+    Ready,
+    Retry,
+}
+
+impl LoginResources {
+    fn cancel(&self) {
+        if let Self::Preparing { operation, .. } = self {
+            operation.cancel();
+        }
+    }
+}
+
 struct Form {
     email: Entity<InputState>,
     password: Entity<InputState>,
@@ -107,6 +129,8 @@ struct Form {
     passphrase: Entity<InputState>,
     force_file: bool,
     unlocking_saved: bool,
+    loading_saved: bool,
+    login_resources: LoginResources,
     verifying: bool,
     reauthenticating: bool,
     input_subscriptions: Vec<Subscription>,
@@ -357,6 +381,8 @@ impl DesktopWindow {
             passphrase: field(window, cx, "File-store passphrase", "", true),
             force_file: cfg!(target_os = "windows"),
             unlocking_saved: false,
+            loading_saved: false,
+            login_resources: LoginResources::Unchecked,
             verifying: false,
             secret: None,
             busy: false,
@@ -596,26 +622,41 @@ impl Render for DesktopWindow {
             .count();
         let can_expand = window.viewport_size().width >= px(1000.);
         let expanded = self.sidebar_visible && can_expand;
-        let account_label = self
-            .account
-            .as_ref()
-            .map(|account| format!("Signed in / {}", account.country))
-            .unwrap_or_else(|| "Sign in".into());
+        let signed_in = self.account.is_some();
+        let account_icon = if signed_in {
+            Icon::new(IconName::CircleCheck)
+        } else {
+            Icon::new(IconName::CircleUser)
+        };
         let account = Button::new("account")
             .debug_selector(|| "shell-account".into())
             .ghost()
             .w_full()
             .h(px(36.))
-            .icon(IconName::CircleUser)
-            .tooltip(account_label.clone())
+            .icon(account_icon)
+            .tooltip(if signed_in {
+                "Account (signed in)"
+            } else {
+                "Sign in"
+            })
             .when(expanded, |button| {
-                button.px_3().justify_start().child(
-                    div()
-                        .w(px(120.))
-                        .truncate()
-                        .text_left()
-                        .child(account_label),
-                )
+                button
+                    .px_3()
+                    .justify_start()
+                    .child(if signed_in { "Account" } else { "Sign in" })
+                    .when(signed_in, |button| {
+                        button.child(
+                            div()
+                                .ml_auto()
+                                .px_2()
+                                .py(px(2.))
+                                .rounded_full()
+                                .bg(cx.theme().success)
+                                .text_xs()
+                                .text_color(cx.theme().success_foreground)
+                                .child("Signed in"),
+                        )
+                    })
             })
             .disabled(self.account_form.busy)
             .on_click(cx.listener(|this, _, window, cx| this.open_account(window, cx)));

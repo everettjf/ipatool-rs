@@ -1,4 +1,5 @@
 use super::*;
+use futures_util::future::{Either, FutureExt, select};
 
 impl DesktopWindow {
     pub(super) fn selected_country(&self, cx: &App) -> String {
@@ -439,10 +440,81 @@ impl DesktopWindow {
                 .unwrap_or_else(|_| Dialog::new(window, cx))
         });
         if self.account.is_none() {
+            self.prepare_login_resources(cx);
             self.account_form
                 .email
                 .update(cx, |input, cx| input.focus(window, cx));
         }
+    }
+
+    pub(super) fn prepare_login_resources(
+        &mut self,
+        cx: &mut Context<Self>,
+    ) -> Option<LoginResourceTask> {
+        match &self.account_form.login_resources {
+            LoginResources::Preparing { task, .. } => return Some(task.clone()),
+            LoginResources::Ready => return None,
+            LoginResources::Unchecked | LoginResources::Retry => {}
+        }
+
+        let progress = Arc::new(Mutex::new(None));
+        let observer = Arc::clone(&progress);
+        let operation = Operation::new(move |progress| {
+            if let Ok(mut latest) = observer.lock() {
+                *latest = Some(progress);
+            }
+        });
+        let session = Arc::clone(&self.session);
+        let worker_operation = operation.clone();
+        let task = cx
+            .background_spawn(async move {
+                worker_operation
+                    .run(|| session.prepare_login_resources())
+                    .map_err(|error| {
+                        let mut failure = Failure::from_error(&error);
+                        if failure.kind != FailureKind::Cancelled {
+                            failure.title = "Could not prepare sign-in resources".into();
+                            failure.message =
+                                "Check your connection and try signing in again.".into();
+                        }
+                        failure
+                    })
+            })
+            .shared();
+        self.account_form.login_resources = LoginResources::Preparing {
+            task: task.clone(),
+            operation,
+            progress,
+        };
+        let pending = task.clone();
+        cx.spawn(async move |view, cx| {
+            let mut pending = pending;
+            loop {
+                let timer = cx.background_executor().timer(Duration::from_millis(150));
+                match select(pending, timer).await {
+                    Either::Left((result, _)) => {
+                        let _ = view.update(cx, |this, cx| {
+                            this.account_form.login_resources = if result.is_ok() {
+                                LoginResources::Ready
+                            } else {
+                                LoginResources::Retry
+                            };
+                            cx.notify();
+                        });
+                        break;
+                    }
+                    Either::Right((_, still_running)) => {
+                        pending = still_running;
+                        if view.update(cx, |_, cx| cx.notify()).is_err() {
+                            break;
+                        }
+                    }
+                }
+            }
+        })
+        .detach();
+        cx.notify();
+        Some(task)
     }
 
     fn finish_account_success(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -484,6 +556,7 @@ impl DesktopWindow {
         self.clear_secrets(window, cx);
         self.account_form.reauthenticating = true;
         self.account_form.error = None;
+        self.prepare_login_resources(cx);
         self.account_form
             .email
             .update(cx, |input, cx| input.set_value(email, window, cx));
@@ -625,33 +698,45 @@ impl DesktopWindow {
         self.account_form.input_subscriptions =
             account_input_subscriptions(&self.account_form, window, cx);
         self.account_form.busy = true;
+        self.account_form.loading_saved = saved;
         self.account_form.error = None;
+        let preparation = if saved {
+            None
+        } else {
+            self.prepare_login_resources(cx)
+        };
         let session = Arc::clone(&self.session);
         let operation = Operation::default();
         self.account_form.operation = Some(operation.clone());
         let work = cx.background_spawn(async move {
-            operation.run(|| {
-                if saved {
-                    session.load(force_file, passphrase)
-                } else {
-                    session
-                        .login(
-                            LoginInput {
-                                email,
-                                password: password.to_string(),
-                                auth_code: code.to_string(),
-                            },
-                            force_file,
-                            passphrase,
-                        )
-                        .map(Some)
-                }
-            })
+            if let Some(preparation) = preparation {
+                preparation.await?;
+            }
+            operation
+                .run(|| {
+                    if saved {
+                        session.load(force_file, passphrase)
+                    } else {
+                        session
+                            .login(
+                                LoginInput {
+                                    email,
+                                    password: password.to_string(),
+                                    auth_code: code.to_string(),
+                                },
+                                force_file,
+                                passphrase,
+                            )
+                            .map(Some)
+                    }
+                })
+                .map_err(|error| Failure::from_error(&error))
         });
         cx.spawn_in(window, async move |view, cx| {
             let result = work.await;
             let _ = view.update_in(cx, |this, window, cx| {
                 this.account_form.busy = false;
+                this.account_form.loading_saved = false;
                 this.account_form.operation = None;
                 if this.quit_requested { this.clear_secrets(window, cx); cx.quit(); return; }
                 match result {
@@ -666,8 +751,7 @@ impl DesktopWindow {
                             else { this.finish_account_success(window, cx); }
                         }
                     }
-                    Err(error) => {
-                        let failure = Failure::from_error(&error);
+                    Err(failure) => {
                         if failure.kind == FailureKind::UnlockRequired { this.account_form.force_file = true; }
                         if failure.kind == FailureKind::VerificationRequired {
                             this.account_form.verifying = true;
@@ -1694,6 +1778,7 @@ impl DesktopWindow {
 
     pub(super) fn request_quit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if !self.account_busy() {
+            self.account_form.login_resources.cancel();
             self.persist_history();
             self.clear_secrets(window, cx);
             cx.quit();
@@ -1720,6 +1805,7 @@ impl DesktopWindow {
                             operation.cancel();
                             if let Some(task) = this.journal.tasks.iter_mut().find(|task| task.id == *id) { task.state = TaskState::CancellationRequested; }
                         }
+                        this.account_form.login_resources.cancel();
                         if let Some(operation) = &this.account_form.operation { operation.cancel(); }
                         if let Some(operation) = &this.library_operation { operation.cancel(); }
                         if let Some(operation) = &this.version_operation { operation.cancel(); }

@@ -80,6 +80,20 @@ live public catalog search and imported the synthetic authorization with the
 helper disabled. See the
 [native GUI test record](GUI_TEST_MATRIX.md#single-page-decryption-and-native-desktop-checks-2026-11-30).
 
+## Desktop sign-in resource preparation
+
+Opening the sign-in form now starts preparing the public Apple framework cache
+on a background worker. Credential submission shares that work and waits for
+validated resources before authenticating. The form reports verified resource
+counts on a cache miss and distinguishes contacting Apple from checking a
+verification code. Loading saved credentials remains independent of that
+preparation. The account control and verification dialog hide account identity.
+
+The desktop fixtures check overlapping form entry and submission, a single
+preparation per attempt, and retry after preparation fails before login.
+An isolated native fixture walkthrough verified the account control and that
+the verification and account dialogs do not repeat the identity.
+
 ## Version 0.3.3 release (2026-12-01)
 
 All five [platform CI jobs](https://github.com/everettjf/ipatool-rs/actions/runs/46681496105)
