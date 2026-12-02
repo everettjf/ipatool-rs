@@ -1,14 +1,11 @@
 //! TestFlight tester sessions and downloads for enrolled iOS betas.
 
 mod archive;
+mod bootstrap;
 mod catalog;
 mod delivery;
 
-use std::{
-    fs::File,
-    io::Read,
-    path::{Path, PathBuf},
-};
+use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, anyhow, bail, ensure};
 use base64::{Engine, engine::general_purpose::STANDARD};
@@ -88,22 +85,25 @@ impl Client {
         })
     }
 
-    /// Accept a saved TestFlight session or exchange a Mac Store context for one.
-    pub fn import(store: &dyn CredentialStore, context_path: &Path) -> Result<()> {
-        let mut encoded = Zeroizing::new(Vec::new());
-        let file = File::open(context_path).context("open the private TestFlight context")?;
-        ensure!(
-            file.metadata()?.is_file(),
-            "TestFlight context must be a file"
-        );
-        file.take(MAX_CONTEXT as u64 + 1)
-            .read_to_end(&mut encoded)?;
-        ensure!(
-            encoded.len() <= MAX_CONTEXT,
-            "TestFlight context exceeds the size limit"
-        );
-        let context: Value = serde_json::from_slice(&encoded)
-            .map_err(|_| anyhow!("invalid TestFlight context JSON"))?;
+    /// Accept a saved TestFlight session or exchange an authorized Mac Store session.
+    pub fn import(
+        store: &dyn CredentialStore,
+        context_path: &Path,
+        device_profile: Option<&Path>,
+    ) -> Result<()> {
+        let encoded = bootstrap::read_context(context_path)?;
+        let context: Value = match device_profile {
+            Some(profile) => bootstrap::from_store_plist(
+                &encoded,
+                &bootstrap::read_context(profile)?,
+                time::OffsetDateTime::now_utc().unix_timestamp(),
+            )?,
+            None => serde_json::from_slice(&encoded).map_err(|_| {
+                anyhow!(
+                    "invalid TestFlight context JSON; use --device-profile with a Mac Store plist"
+                )
+            })?,
+        };
         let session = if context.get("storeCookies").is_some() {
             let transport = Transport::new()?;
             exchange(&context, |request| {

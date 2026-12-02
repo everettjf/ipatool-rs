@@ -676,10 +676,14 @@ enum TestflightCommand {
 
 #[derive(Debug, Subcommand)]
 enum TestflightAuthCommand {
-    /// Save a private TestFlight session or exchange a Mac Store context.
+    /// Save a private TestFlight session or exchange an authorized Mac Store session.
     Import {
+        /// Saved TestFlight JSON, Mac Store context JSON, or Mac Store session plist.
         #[arg(long)]
         context: PathBuf,
+        /// Matching macOS TestFlight device profile JSON, required for a Store session plist.
+        #[arg(long)]
+        device_profile: Option<PathBuf>,
     },
     /// Remove the saved TestFlight session.
     Revoke,
@@ -2089,8 +2093,11 @@ fn run_testflight(command: TestflightCommand, format: Format) -> Result<()> {
     match command {
         TestflightCommand::Auth { command } => {
             let message = match command {
-                TestflightAuthCommand::Import { context } => {
-                    Client::import(store.as_ref(), &context)?;
+                TestflightAuthCommand::Import {
+                    context,
+                    device_profile,
+                } => {
+                    Client::import(store.as_ref(), &context, device_profile.as_deref())?;
                     "TestFlight session saved"
                 }
                 TestflightAuthCommand::Revoke => {

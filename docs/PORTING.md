@@ -19,7 +19,10 @@ The CLI implements the enrolled-tester session and delivery workflow using
 [apple-auth v0.1.3](https://github.com/apple-auth/apple-auth/tree/v0.1.3) as a
 reference. TestFlight uses its own credential key. An existing Mac Store context
 can be exchanged for a TestFlight session, or a saved TestFlight session can
-be imported directly. App Store account login and purchase history retain
+be imported directly. The importer also accepts the upstream Mac Store session
+plist paired with its matching device profile. It uses only the session's
+unexpired root Apple cookies and the necessary identity fields.
+App Store account login and purchase history retain
 their existing behavior.
 
 Available iOS builds are selected from the authenticated tester catalog. The
@@ -34,7 +37,11 @@ Offline fixtures cover session exchange and request framing, catalog batching,
 expired builds, a synthetic OpenSSL transport vector, Apple ZIP method 99,
 CRC and build identity rejection, and SINF preservation. The pinned StoreAgent
 also generated a 212-byte packet for a synthetic 20-byte TestFlight device
-identifier and DSID using cached assets on Apple Silicon.
+identifier and DSID using cached assets on Apple Silicon. The signed CLI also
+passed an isolated import, encrypted credential storage, revocation, and
+missing-session smoke test. The initial Windows CI found that ZIP's host
+defaults discarded POSIX executable permissions. The normalizer and fixture
+now write Unix attributes explicitly on every host.
 
 Live account-backed verification and native cold-start Mac sign-in remain open.
 See the [TestFlight gates](TODO.md#testflight-gates).

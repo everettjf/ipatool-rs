@@ -152,6 +152,14 @@ ipatool-rs --file-keychain testflight download --bundle-identifier com.example.b
 ipatool-rs --file-keychain testflight auth revoke
 ```
 
+If you have the upstream Mac Store session plist and its matching macOS TestFlight
+device profile, pass both directly to the importer.
+
+```sh
+ipatool-rs --file-keychain testflight auth import --context /private/path/mac-store.plist \
+  --device-profile /private/path/mac-tf-profile.json
+```
+
 The download selects the latest available iOS build by default. Pass
 `--build-id` to select one listed by `testflight builds`. The resulting
 IPA retains its FairPlay content encryption. The current CLI starts with an
