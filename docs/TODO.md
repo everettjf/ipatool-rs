@@ -102,6 +102,17 @@ parity.
 
 Do not commit credentials, cookies, downloaded packages, private captures, or enrollment models. Use an isolated state directory for live account tests.
 
+## TestFlight gates
+
+- [ ] On Apple Silicon, use an isolated credential store and an authorized
+  tester account to exchange a real Mac Store context, list an enrolled beta,
+  and download a selected iOS build. Verify the IPA's bundle ID, build number,
+  content encryption, and SINF. Exercise saved-session reuse and revocation.
+- [ ] Validate a cold-start native Mac account sign-in and TestFlight session
+  without an imported context.
+- [ ] Validate TestFlight downloads on Linux x86_64 and Windows x86_64 after
+  the Apple Silicon live gate passes.
+
 ## Linux and Windows gates
 
 - [x] Build Linux x86_64 and Windows x86_64; add a repeatable Windows x86_64 build script. Historical ARM64 cross-builds do not define current release support.

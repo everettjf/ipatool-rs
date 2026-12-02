@@ -94,6 +94,7 @@ pub mod store_profile;
 pub mod store_purchase;
 pub mod store_runtime;
 pub mod storefront;
+pub mod testflight;
 pub mod transport;
 pub mod unicorn_runtime;
 pub mod version;

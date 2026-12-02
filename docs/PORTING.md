@@ -13,6 +13,32 @@ It writes `target/release/ipatool-macos-arm64` and applies an ad-hoc signature.
 The original `scripts/build-macos.sh` command still builds a universal executable
 if x86_64 support is resumed. A local signature is not Apple notarization.
 
+## Experimental TestFlight CLI
+
+The CLI implements the enrolled-tester session and delivery workflow using
+[apple-auth v0.1.3](https://github.com/apple-auth/apple-auth/tree/v0.1.3) as a
+reference. TestFlight uses its own credential key. An existing Mac Store context
+can be exchanged for a TestFlight session, or a saved TestFlight session can
+be imported directly. App Store account login and purchase history retain
+their existing behavior.
+
+Available iOS builds are selected from the authenticated tester catalog. The
+download path generates KBSync with the pinned StoreAgent, requests the
+selected build, and streams the Apple delivery asset without account headers
+or cookies. Rust removes the transport wrapping, validates and normalizes the
+ZIP, verifies the bundle and available build identity, and inserts Apple-supplied
+SINF records. Mach-O contents retain FairPlay encryption. IPA publication is
+atomic and rejects an existing output path.
+
+Offline fixtures cover session exchange and request framing, catalog batching,
+expired builds, a synthetic OpenSSL transport vector, Apple ZIP method 99,
+CRC and build identity rejection, and SINF preservation. The pinned StoreAgent
+also generated a 212-byte packet for a synthetic 20-byte TestFlight device
+identifier and DSID using cached assets on Apple Silicon.
+
+Live account-backed verification and native cold-start Mac sign-in remain open.
+See the [TestFlight gates](TODO.md#testflight-gates).
+
 ## Latest FairPlay acceptance (2026-11-03)
 
 The controlled macOS Apple Silicon GUI completed protected collection, real model

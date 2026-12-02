@@ -19,6 +19,7 @@ Built on the work of [ipatool](https://github.com/majd/ipatool), [UnfairPlay](ht
 | Public catalog | Search applications, look up details, and find the latest external version ID without signing in. |
 | Desktop app | Native dark GPUI desktop for public browsing, account interaction, Library, download tasks, and primary FairPlay workflows. Controlled Apple Silicon download, FairPlay setup and automatic reuse passed; other live gates remain. |
 | Account and Store | Sign in, inspect or revoke saved credentials, obtain free-app licenses, and query purchases and version metadata. |
+| TestFlight (experimental CLI) | Import a tester session, list enrolled betas and available iOS builds, and download an encrypted IPA. Live account acceptance is pending. |
 | Packages | Download entitled IPA or Mac PKG packages, with package metadata and SINF handling. |
 | MCP | Expose six App Store tools to compatible clients over standard input and output. |
 | FairPlay | Current-format authorization export, offline IPA decryption, diagnostics, and advanced model recovery. A signed Apple Silicon test build exported real authorization and decrypted two existing multi-image IPAs with verified plaintext hashes. |
@@ -135,6 +136,27 @@ Enter the Apple ID password and any verification code at the interactive prompts
 
 Native Mac applications such as ScriptWidget download as PKGs. A compatible iPhone or iPad application offered on Apple Silicon Mac can return an IPA instead. Use `--platform iphone` to request an iPhone offer when the account is entitled to it. Package format follows the selected Store offer.
 
+### Download an enrolled TestFlight beta (experimental)
+
+Accept the beta invitation in Apple's TestFlight app first. Start with a
+private JSON export of your own TestFlight session or Mac Store context, in the
+[apple-auth v0.1.3 format](https://github.com/apple-auth/apple-auth/blob/v0.1.3/docs/testflight.md#session-and-commands).
+The import saves the TestFlight session in the configured credential store.
+Use `--file-keychain` with an isolated `IPATOOL_STATE_DIR` when testing.
+
+```sh
+ipatool-rs --file-keychain testflight auth import --context /private/path/tf-session.json
+ipatool-rs --file-keychain testflight list
+ipatool-rs --file-keychain testflight builds --bundle-identifier com.example.beta
+ipatool-rs --file-keychain testflight download --bundle-identifier com.example.beta --output ./beta.ipa
+ipatool-rs --file-keychain testflight auth revoke
+```
+
+The download selects the latest available iOS build by default. Pass
+`--build-id` to select one listed by `testflight builds`. The resulting
+IPA retains its FairPlay content encryption. The current CLI starts with an
+existing account context. Keep context files and downloaded packages private.
+
 ### Export FairPlay authorization and decrypt offline
 
 Sign in to the Mac App Store on Apple Silicon with the account that obtained
@@ -180,6 +202,7 @@ permissions. See the [FairPlay guide](docs/GUI_FAIRPLAY.md).
 | Obtain a free-app license | `purchase` |
 | Query purchases and versions | `list-purchases`, `list-versions`, `get-version-metadata` |
 | Download an application package | `download` |
+| List and download enrolled iOS TestFlight betas | `testflight auth import/revoke`, `testflight list`, `testflight builds`, `testflight download` |
 | Start the MCP server | `mcp` |
 | Inspect and process FairPlay data | `fairplay-export-auth`, `fairplay-decrypt`, `fairplay-doctor`, `fairplay-enroll` |
 | Generate shell completions | `completion` |
