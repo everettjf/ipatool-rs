@@ -33,6 +33,12 @@ ZIP, verifies the bundle and available build identity, and inserts Apple-supplie
 SINF records. Mach-O contents retain FairPlay encryption. IPA publication is
 atomic and rejects an existing output path.
 
+A full offline workflow fixture exchanges a Mac Store context, reloads the
+encrypted TestFlight credential, resolves the tester catalog, selects an
+explicit older iOS build, and publishes a package spanning multiple transport
+chunks. It checks executable bytes and mode, SINF placement, credential
+revocation, and cleanup on corrupt inputs and publication races.
+
 Offline fixtures cover session exchange and request framing, catalog batching,
 expired builds, a synthetic OpenSSL transport vector, Apple ZIP method 99,
 CRC and build identity rejection, and SINF preservation. The pinned StoreAgent

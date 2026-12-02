@@ -5,6 +5,9 @@ mod bootstrap;
 mod catalog;
 mod delivery;
 
+#[cfg(test)]
+mod workflow_tests;
+
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, anyhow, bail, ensure};
@@ -66,13 +69,27 @@ pub struct Download {
     pub build: BetaBuild,
 }
 
+type RequestSender = Box<dyn Fn(Request) -> Result<Response> + Send + Sync>;
+
 pub struct Client {
-    transport: Transport,
+    send_request: RequestSender,
     session: Session,
 }
 
 impl Client {
     pub fn load(store: &dyn CredentialStore) -> Result<Self> {
+        Self::load_with(store, || {
+            let transport = Transport::new()?;
+            Ok(Box::new(move |request| {
+                transport.send_bounded(request, MAX_RESPONSE)
+            }))
+        })
+    }
+
+    fn load_with(
+        store: &dyn CredentialStore,
+        open_sender: impl FnOnce() -> Result<RequestSender>,
+    ) -> Result<Self> {
         let encoded = Zeroizing::new(
             store
                 .get(SESSION_KEY)?
@@ -80,7 +97,7 @@ impl Client {
         );
         let session = parse_session(&encoded)?;
         Ok(Self {
-            transport: Transport::new()?,
+            send_request: open_sender()?,
             session,
         })
     }
@@ -90,6 +107,17 @@ impl Client {
         store: &dyn CredentialStore,
         context_path: &Path,
         device_profile: Option<&Path>,
+    ) -> Result<()> {
+        Self::import_with(store, context_path, device_profile, |request| {
+            Transport::new()?.send_bounded(request, MAX_RESPONSE)
+        })
+    }
+
+    fn import_with(
+        store: &dyn CredentialStore,
+        context_path: &Path,
+        device_profile: Option<&Path>,
+        send: impl FnOnce(Request) -> Result<Response>,
     ) -> Result<()> {
         let encoded = bootstrap::read_context(context_path)?;
         let context: Value = match device_profile {
@@ -105,10 +133,7 @@ impl Client {
             })?,
         };
         let session = if context.get("storeCookies").is_some() {
-            let transport = Transport::new()?;
-            exchange(&context, |request| {
-                transport.send_bounded(request, MAX_RESPONSE)
-            })?
+            exchange(&context, send)?
         } else {
             parse_session(&encoded)?
         };
@@ -135,6 +160,28 @@ impl Client {
         build_id: Option<u64>,
         destination: &Path,
     ) -> Result<Download> {
+        self.download_with(
+            bundle,
+            build_id,
+            destination,
+            |device, dsid| {
+                let assets =
+                    SapAssetBundle::load_or_download().context("load StoreAgent assets")?;
+                store_agent::create_kbsync(&assets, device, dsid)
+                    .context("generate TestFlight KBSync")
+            },
+            crate::download_file::download_apple_asset,
+        )
+    }
+
+    fn download_with(
+        &self,
+        bundle: &str,
+        build_id: Option<u64>,
+        destination: &Path,
+        make_kbsync: impl FnOnce(&[u8; 20], u64) -> Result<Vec<u8>>,
+        fetch: impl FnOnce(&Url, &Path) -> Result<u64>,
+    ) -> Result<Download> {
         ensure!(
             destination.file_name().is_some(),
             "an IPA output file is required"
@@ -152,9 +199,7 @@ impl Client {
             .context("no matching available iOS TestFlight build")?;
         let device = hardware_id(&self.session.udid)?;
         let dsid = positive_id(&self.session.dsid).context("invalid TestFlight DSID")?;
-        let assets = SapAssetBundle::load_or_download().context("load StoreAgent assets")?;
-        let kbsync = store_agent::create_kbsync(&assets, &device, dsid)
-            .context("generate TestFlight KBSync")?;
+        let kbsync = make_kbsync(&device, dsid)?;
         ensure!(kbsync.len() == 212, "unexpected TestFlight KBSync size");
         let metadata = self.send(
             2,
@@ -167,7 +212,7 @@ impl Client {
                 "isFromAutoUpdate": false
             })),
         )?;
-        delivery::download(&metadata, &device, &app, &build, destination)?;
+        delivery::download(&metadata, &device, &app, &build, destination, fetch)?;
         Ok(Download {
             output: destination.to_path_buf(),
             bundle_identifier: app.bundle_identifier,
@@ -193,10 +238,8 @@ impl Client {
 
     fn send(&self, version: u8, resource: &str, body: Option<Value>) -> Result<Value> {
         let request = self.session.request(version, resource, body)?;
-        let response = self
-            .transport
-            .send_bounded(request, MAX_RESPONSE)
-            .map_err(|_| anyhow!("TestFlight request failed"))?;
+        let response =
+            (self.send_request)(request).map_err(|_| anyhow!("TestFlight request failed"))?;
         response_data(response)
     }
 }

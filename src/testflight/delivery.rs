@@ -32,6 +32,7 @@ pub(super) fn download(
     app: &BetaApp,
     build: &BetaBuild,
     destination: &Path,
+    fetch: impl FnOnce(&Url, &Path) -> Result<u64>,
 ) -> Result<()> {
     let url = metadata["url"]
         .as_str()
@@ -61,8 +62,7 @@ pub(super) fn download(
         .tempdir_in(parent)
         .context("create private TestFlight download directory")?;
     let transport_path = work.path().join("transport.bin");
-    crate::download_file::download_apple_asset(&url, &transport_path)
-        .context("download TestFlight package")?;
+    fetch(&url, &transport_path).context("download TestFlight package")?;
     let unwrapped_path = work.path().join("applezip.ipa");
     unwrap(
         BufReader::new(File::open(&transport_path)?),

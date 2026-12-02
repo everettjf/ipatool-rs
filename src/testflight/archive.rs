@@ -270,7 +270,7 @@ fn validate_symlink(name: &str, target: &str) -> Result<()> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use std::io::{Cursor, Seek};
 
@@ -347,7 +347,7 @@ mod tests {
         }
     }
 
-    fn fixture(executable: &[u8]) -> (File, Vec<u8>) {
+    pub(in crate::testflight) fn fixture(executable: &[u8]) -> (File, Vec<u8>) {
         let mut compressed = Vec::new();
         lzfse_rust::encode_bytes(executable, &mut compressed).unwrap();
         let mut writer = ZipWriter::new(Cursor::new(Vec::new()));
