@@ -8,7 +8,7 @@ use anyhow::{Context, Result, ensure};
 use flate2::Crc;
 use lzfse_rust::LzfseRingDecoder;
 use plist::Value;
-use zip::{CompressionMethod, ZipArchive, ZipWriter, write::SimpleFileOptions};
+use zip::{CompressionMethod, System, ZipArchive, ZipWriter, write::SimpleFileOptions};
 
 use super::{BetaApp, BetaBuild};
 
@@ -137,6 +137,7 @@ pub(super) fn normalize(
         let entry = archive.by_index_data(index)?;
         let name = entry.name()?.into_owned();
         let mut options = SimpleFileOptions::default()
+            .system(System::Unix)
             .compression_method(CompressionMethod::Deflated)
             .large_file(entry.size() >= u64::from(u32::MAX) - (1 << 20));
         if let Some(modified) = entry.last_modified() {
@@ -170,7 +171,12 @@ pub(super) fn normalize(
         }
     }
     for (name, data) in replacements {
-        writer.start_file(name, SimpleFileOptions::default())?;
+        writer.start_file(
+            name,
+            SimpleFileOptions::default()
+                .system(System::Unix)
+                .unix_permissions(0o644),
+        )?;
         writer.write_all(data)?;
     }
     writer.finish().context("finalize TestFlight IPA")?;
@@ -360,6 +366,7 @@ mod tests {
             .start_file(
                 EXE,
                 SimpleFileOptions::default()
+                    .system(System::Unix)
                     .compression_method(CompressionMethod::Stored)
                     .unix_permissions(0o755),
             )
