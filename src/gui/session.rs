@@ -5,7 +5,7 @@ use ipatool_rs::{
     Platform,
     application::{
         account,
-        context::{ApplicationContext, SharedCredentials},
+        context::ApplicationContext,
         download, fairplay,
         library::{self, AppIdentity},
         operation::Operation,
@@ -15,7 +15,6 @@ use ipatool_rs::{
     store_download_product::ListVersionsOutput,
     store_login::LoginInput,
     store_owned::OwnedAppsOutput,
-    testflight::{BetaApp, BetaBuild, Client as TestFlightClient},
 };
 use std::{
     path::PathBuf,
@@ -24,37 +23,11 @@ use std::{
         atomic::{AtomicBool, AtomicU64, Ordering},
     },
 };
-use zeroize::Zeroizing;
 
 #[derive(Clone)]
 pub struct AccountView {
     pub email: String,
-    pub name: String,
     pub country: String,
-}
-
-pub enum TestFlightAction {
-    Refresh,
-    Import {
-        context: PathBuf,
-        profile: Option<PathBuf>,
-    },
-    Unlock(Zeroizing<String>),
-    Revoke,
-    Builds {
-        bundle_identifier: String,
-        tester_identity: String,
-    },
-}
-
-pub enum TestFlightResponse {
-    Catalog(Option<TestFlightCatalog>),
-    Builds(Vec<BetaBuild>),
-}
-
-pub struct TestFlightCatalog {
-    pub tester_identity: String,
-    pub apps: Result<Vec<BetaApp>>,
 }
 
 /// Front-end services are replaceable in controller tests. The native
@@ -103,7 +76,6 @@ pub trait DesktopSession: Send + Sync {
         identity: &AppIdentity,
         version: &str,
     ) -> Result<ipatool_rs::ipa_metadata::VersionMetadata>;
-    fn testflight(&self, action: TestFlightAction) -> Result<TestFlightResponse>;
     fn execute(
         &self,
         request: JobRequest,
@@ -116,7 +88,6 @@ impl AccountView {
     fn from_account(account: &Account) -> Self {
         Self {
             email: account.email.clone(),
-            name: account.name.trim().to_owned(),
             country: ipatool_rs::storefront::country_code_from_storefront(&account.store_front)
                 .unwrap_or("Unknown")
                 .to_owned(),
@@ -130,7 +101,6 @@ pub struct Session {
     generation: AtomicU64,
     file_store: AtomicBool,
     identity: Mutex<Option<String>>,
-    testflight_store: Mutex<Option<SharedCredentials>>,
 }
 
 impl Session {
@@ -141,7 +111,6 @@ impl Session {
             generation: AtomicU64::new(0),
             file_store: AtomicBool::new(false),
             identity: Mutex::new(None),
-            testflight_store: Mutex::new(None),
         }
     }
 
@@ -274,43 +243,6 @@ impl Session {
         library::version_metadata(&self.context()?, identity, version)
     }
 
-    fn testflight_credentials(&self) -> Result<SharedCredentials> {
-        if let Some(store) = self
-            .testflight_store
-            .lock()
-            .map_err(|_| anyhow::anyhow!("TestFlight credential store lock failed"))?
-            .clone()
-        {
-            return Ok(store);
-        }
-        let context = self
-            .context
-            .lock()
-            .map_err(|_| anyhow::anyhow!("account session lock failed"))?
-            .clone();
-        context
-            .map_or_else(|| self.configured(cfg!(target_os = "windows"), None), Ok)
-            .map(|context| context.credentials)
-    }
-
-    fn testflight_client(&self, tester_identity: &str) -> Result<TestFlightClient> {
-        let credentials = self.testflight_credentials()?;
-        let client = TestFlightClient::load_optional(credentials.as_ref())?
-            .context("import a TestFlight session before continuing")?;
-        anyhow::ensure!(
-            client.tester_identity() == tester_identity,
-            "the TestFlight account changed"
-        );
-        Ok(client)
-    }
-
-    fn testflight_catalog(client: Option<TestFlightClient>) -> TestFlightResponse {
-        TestFlightResponse::Catalog(client.map(|client| TestFlightCatalog {
-            tester_identity: client.tester_identity(),
-            apps: client.list(),
-        }))
-    }
-
     pub fn execute(
         &self,
         request: JobRequest,
@@ -336,15 +268,6 @@ impl Session {
                 if let Some(path) = result.report { artifacts.push(Artifact { kind: ArtifactKind::Report, path }); }
                 if let Some(path) = result.fairplay_capture { artifacts.push(Artifact { kind: ArtifactKind::Capture, path }); }
                 Ok(JobOutcome { summary: "Package downloaded, processed, and published. An account entitlement was required.".into(), artifacts, details: None })
-            }
-            JobRequest::TestFlightDownload { bundle_identifier, build_id, tester_identity, output } => {
-                let client = self.testflight_client(&tester_identity)?;
-                let result = client.download(&bundle_identifier, Some(build_id), &output)?;
-                Ok(JobOutcome {
-                    summary: "Encrypted TestFlight IPA downloaded.".into(),
-                    artifacts: vec![Artifact { kind: ArtifactKind::Package, path: result.output }],
-                    details: None,
-                })
             }
             JobRequest::FairPlay(request) => fairplay::execute_in(request, &self.directory),
         })
@@ -412,48 +335,6 @@ impl DesktopSession for Session {
     ) -> Result<ipatool_rs::ipa_metadata::VersionMetadata> {
         Session::version_metadata(self, identity, version)
     }
-    fn testflight(&self, action: TestFlightAction) -> Result<TestFlightResponse> {
-        match action {
-            TestFlightAction::Unlock(passphrase) => {
-                let credentials = self
-                    .configured(true, Some(passphrase.to_string()))?
-                    .credentials;
-                let client = TestFlightClient::load_optional(credentials.as_ref())?;
-                *self
-                    .testflight_store
-                    .lock()
-                    .map_err(|_| anyhow::anyhow!("TestFlight credential store lock failed"))? =
-                    Some(credentials);
-                Ok(Self::testflight_catalog(client))
-            }
-            TestFlightAction::Builds {
-                bundle_identifier,
-                tester_identity,
-            } => {
-                let client = self.testflight_client(&tester_identity)?;
-                Ok(TestFlightResponse::Builds(
-                    client.builds(&bundle_identifier)?,
-                ))
-            }
-            TestFlightAction::Refresh => {
-                let credentials = self.testflight_credentials()?;
-                Ok(Self::testflight_catalog(TestFlightClient::load_optional(
-                    credentials.as_ref(),
-                )?))
-            }
-            TestFlightAction::Import { context, profile } => {
-                let credentials = self.testflight_credentials()?;
-                TestFlightClient::import(credentials.as_ref(), &context, profile.as_deref())?;
-                Ok(Self::testflight_catalog(TestFlightClient::load_optional(
-                    credentials.as_ref(),
-                )?))
-            }
-            TestFlightAction::Revoke => {
-                TestFlightClient::revoke(self.testflight_credentials()?.as_ref())?;
-                Ok(TestFlightResponse::Catalog(None))
-            }
-        }
-    }
     fn execute(
         &self,
         request: JobRequest,
@@ -468,59 +349,6 @@ impl DesktopSession for Session {
 mod tests {
     use super::*;
     use ipatool_rs::credentials::{CredentialStore, CredentialUnlockRequired, KBSYNC_CACHE_KEY};
-
-    #[test]
-    fn testflight_download_rejects_a_different_tester_and_revocation_preserves_the_store_account() {
-        let directory = tempfile::tempdir().unwrap();
-        let session = Session::new(directory.path().to_path_buf());
-        session
-            .load(true, Some("fixture-passphrase".into()))
-            .unwrap();
-        let context = session.context().unwrap();
-        context.accounts().save(&Account::default()).unwrap();
-        let export = directory.path().join("synthetic-testflight.json");
-        std::fs::write(
-            &export,
-            serde_json::to_vec(&serde_json::json!({
-                "accountId": "fixture-tester",
-                "sessionId": "fixture-session",
-                "dsid": "42",
-                "udid": "000102030405060708090a0b0c0d0e0f10111213",
-                "headers": {
-                    "X-Apple-AMD-M": "fixture-machine",
-                    "X-Apple-Store-Front": "143441"
-                }
-            }))
-            .unwrap(),
-        )
-        .unwrap();
-        TestFlightClient::import(context.credentials.as_ref(), &export, None).unwrap();
-        let output = directory.path().join("selected.ipa");
-        let error = session
-            .execute(
-                JobRequest::TestFlightDownload {
-                    bundle_identifier: "invalid.example.fixture".into(),
-                    build_id: 80,
-                    tester_identity: "previous-tester".into(),
-                    output: output.clone(),
-                },
-                session.generation(),
-                &Operation::default(),
-            )
-            .unwrap_err();
-        assert_eq!(error.to_string(), "the TestFlight account changed");
-        assert!(!output.exists());
-        assert!(matches!(
-            session.testflight(TestFlightAction::Revoke).unwrap(),
-            TestFlightResponse::Catalog(None)
-        ));
-        assert!(
-            TestFlightClient::load_optional(context.credentials.as_ref())
-                .unwrap()
-                .is_none()
-        );
-        assert!(context.accounts().load_optional().unwrap().is_some());
-    }
 
     #[test]
     fn encrypted_store_unlock_is_instance_scoped_and_wrong_unlock_does_not_replace_it() {
@@ -551,7 +379,6 @@ mod tests {
             .unwrap()
             .unwrap();
         assert_eq!(summary.country, "US");
-        assert_eq!(summary.name, "Fixture Account");
         let generation = session.generation();
         assert!(
             session

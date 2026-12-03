@@ -129,62 +129,6 @@ pub fn download_file(url: &str, destination: &Path) -> Result<u64> {
     result
 }
 
-/// Fetch an Apple delivery URL without credentials and keep redirects on Apple HTTPS.
-pub(crate) fn download_apple_asset(url: &Url, destination: &Path) -> Result<u64> {
-    if !allowed_apple_asset(url) {
-        bail!("unsupported Apple delivery URL");
-    }
-    let client = Client::builder()
-        .referer(false)
-        .redirect(reqwest::redirect::Policy::custom(|attempt| {
-            if attempt.previous().len() < 10 && allowed_apple_asset(attempt.url()) {
-                attempt.follow()
-            } else {
-                attempt.error("unsupported Apple delivery redirect")
-            }
-        }))
-        .no_gzip()
-        .no_brotli()
-        .no_deflate()
-        .build()
-        .context("create Apple delivery client")?;
-    let mut progress = ProgressDisplay::new();
-    let result = download_file_with_progress(
-        url.as_str(),
-        destination,
-        &mut |url, local_size| {
-            client
-                .get(url)
-                .header(ACCEPT_ENCODING, "identity")
-                .header(RANGE, format!("bytes={local_size}-"))
-                .send()
-                .map_err(|error| error.without_url())
-                .context("request Apple package")
-        },
-        &mut |current, total| progress.update(current, total),
-    );
-    progress.finish();
-    result
-}
-
-fn allowed_apple_asset(url: &Url) -> bool {
-    url.scheme() == "https"
-        && url.username().is_empty()
-        && url.password().is_none()
-        && url.fragment().is_none()
-        && url.port().is_none()
-        && url.host_str().is_some_and(|host| {
-            [
-                ".apple.com",
-                ".mzstatic.com",
-                ".cdn-apple.com",
-                ".aaplimg.com",
-            ]
-            .iter()
-            .any(|suffix| host.ends_with(suffix))
-        })
-}
-
 /// Download through the authenticated Store transport and its session cookies.
 pub fn download_file_with_transport(
     transport: &Transport,

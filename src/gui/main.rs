@@ -14,7 +14,6 @@ mod preferences;
 mod preview;
 mod regions;
 mod session;
-mod testflight_ui;
 #[cfg(all(test, feature = "gui-test"))]
 mod tests;
 mod views;
@@ -79,16 +78,14 @@ fn platform_label(platform: Platform) -> &'static str {
 enum Page {
     Explore,
     Library,
-    TestFlight,
     Downloads,
     FairPlay,
 }
 impl Page {
     fn title(self) -> &'static str {
         match self {
-            Self::Explore => "App Store",
+            Self::Explore => "Explore",
             Self::Library => "Library",
-            Self::TestFlight => "TestFlight",
             Self::Downloads => "Downloads",
             Self::FairPlay => "Decrypt IPA",
         }
@@ -230,7 +227,6 @@ struct DesktopWindow {
     version_operation: Option<Operation>,
     pending_download: Option<(CatalogApp, Platform, String)>,
     pending_retry: Option<(String, DownloadRequest)>,
-    testflight: testflight_ui::TestFlightPage,
     fair: FairForm,
     journal: Journal,
     journal_error: Option<String>,
@@ -274,7 +270,6 @@ impl Render for DesktopFrame {
             .on_action(move |_: &FocusSearch, window, cx| {
                 search.update(cx, |this, cx| {
                     if !window.has_active_dialog(cx) {
-                        this.testflight.clear_passphrase(window, cx);
                         this.page = Page::Explore;
                         this.term.update(cx, |input, cx| input.focus(window, cx));
                         cx.notify();
@@ -539,7 +534,6 @@ impl DesktopWindow {
             version_operation: None,
             pending_download: None,
             pending_retry: None,
-            testflight: testflight_ui::TestFlightPage::new(window, cx),
             fair,
             journal,
             journal_error,
@@ -564,7 +558,6 @@ impl DesktopWindow {
     fn account_busy(&self) -> bool {
         self.active.is_some()
             || self.account_form.busy
-            || self.testflight.busy()
             || self.library_loading
             || self.version_operation.is_some()
             || self
@@ -618,7 +611,6 @@ impl Render for DesktopWindow {
         let page = match self.page {
             Page::Explore => self.explore_view(cx),
             Page::Library => self.library_view(cx),
-            Page::TestFlight => self.testflight_view(cx),
             Page::Downloads => self.tasks_view(cx),
             Page::FairPlay => self.fairplay_view(cx),
         };
@@ -722,7 +714,6 @@ impl Render for DesktopWindow {
             .children(
                 [
                     Page::Explore,
-                    Page::TestFlight,
                     Page::Library,
                     Page::Downloads,
                     Page::FairPlay,
@@ -743,12 +734,10 @@ impl Render for DesktopWindow {
                         .icon(match page {
                             Page::Explore => IconName::Globe,
                             Page::Library => IconName::Inbox,
-                            Page::TestFlight => IconName::Asterisk,
                             Page::Downloads => IconName::ArrowDown,
                             Page::FairPlay => IconName::CircleCheck,
                         })
                         .tooltip(label.clone())
-                        .debug_selector(move || format!("nav-{}", page.title()))
                         .when(expanded, |button| button.justify_start().label(label))
                         .when(
                             !expanded && page == Page::Downloads && active_count > 0,
@@ -767,16 +756,10 @@ impl Render for DesktopWindow {
                                 .text_color(cx.theme().foreground)
                         })
                         .on_click(cx.listener(move |this, _, window, cx| {
-                            if this.page == Page::TestFlight && page != Page::TestFlight {
-                                this.testflight.clear_passphrase(window, cx);
-                            }
                             this.page = page;
                             if page == Page::FairPlay {
                                 this.set_fair_mode(FairMode::Workflow, window, cx);
                                 this.refresh_saved_authorization(cx);
-                            }
-                            if page == Page::TestFlight {
-                                this.open_testflight(cx);
                             }
                             this.shell_focus.focus(window);
 

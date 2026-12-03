@@ -13,60 +13,6 @@ It writes `target/release/ipatool-macos-arm64` and applies an ad-hoc signature.
 The original `scripts/build-macos.sh` command still builds a universal executable
 if x86_64 support is resumed. A local signature is not Apple notarization.
 
-## Experimental TestFlight
-
-The CLI and desktop implement the enrolled-tester session and delivery workflow using
-[apple-auth v0.1.3](https://github.com/apple-auth/apple-auth/tree/v0.1.3) as a
-reference. TestFlight uses its own credential key. An existing Mac Store context
-can be exchanged for a TestFlight session, or a saved TestFlight session can
-be imported directly. The importer also accepts the upstream Mac Store session
-plist paired with its matching device profile. It uses only the session's
-unexpired root Apple cookies and the necessary identity fields.
-App Store account login and purchase history retain
-their existing behavior.
-
-Available iOS builds are selected from the authenticated tester catalog. The
-download path generates KBSync with the pinned StoreAgent, requests the
-selected build, and streams the Apple delivery asset without account headers
-or cookies. Rust removes the transport wrapping, validates and normalizes the
-ZIP, verifies the bundle and available build identity, and inserts Apple-supplied
-SINF records. Mach-O contents retain FairPlay encryption. IPA publication is
-atomic and rejects an existing output path.
-
-A full offline workflow fixture exchanges a Mac Store context, reloads the
-encrypted TestFlight credential, resolves the tester catalog, selects an
-explicit older iOS build, and publishes a package spanning multiple transport
-chunks. It checks executable bytes and mode, SINF placement, credential
-revocation, and cleanup on corrupt inputs and publication races.
-
-Offline fixtures cover session exchange and request framing, catalog batching,
-expired builds, a synthetic OpenSSL transport vector, Apple ZIP method 99,
-CRC and build identity rejection, and SINF preservation. The pinned StoreAgent
-also generated a 212-byte packet for a synthetic 20-byte TestFlight device
-identifier and DSID using cached assets on Apple Silicon. The signed CLI also
-passed an isolated import, encrypted credential storage, revocation, and
-missing-session smoke test. The initial Windows CI found that ZIP's host
-defaults discarded POSIX executable permissions. The normalizer and fixture
-now write Unix attributes explicitly on every host.
-
-Live account-backed verification and native cold-start Mac sign-in remain open.
-See the [TestFlight gates](TODO.md#testflight-gates).
-
-The GPUI sidebar opens a TestFlight workspace for session import or removal,
-beta selection, and per-build downloads. The desktop reuses the Rust TestFlight
-client and the existing cancellable Downloads queue. A download is bound to the
-tester account active when the build was selected. Its task history records the
-build and output path without session tokens or the path to the session export.
-A GPUI fixture exercises the 900 × 650 workspace, queues an older build through
-the Save dialog without an App Store login, and removes the TestFlight session
-while preserving the IPA. A worker test verifies account-change rejection
-before download and that removing a TestFlight session keeps the App Store account.
-The desktop loads saved TestFlight credentials on demand. When an App Store
-sign-in or unlock opens a credential store, the next TestFlight visit reloads
-it automatically. File selection commits the import once all required inputs
-are selected, and a single enrolled beta opens its builds automatically.
-These UI paths also work in the offline controller fixture.
-
 ## Latest FairPlay acceptance (2026-11-03)
 
 The controlled macOS Apple Silicon GUI completed protected collection, real model
@@ -147,27 +93,6 @@ The desktop fixtures check overlapping form entry and submission, a single
 preparation per attempt, and retry after preparation fails before login.
 An isolated native fixture walkthrough verified the account control and that
 the verification and account dialogs do not repeat the identity.
-
-## Version 0.3.5 release (2026-12-02)
-
-All five [platform checks](https://github.com/everettjf/ipatool-rs/actions/runs/47037598005)
-passed on the tagged source `e57f3f0ea31496eca72515b11a6f58925ef71f96`.
-The [release workflow](https://github.com/everettjf/ipatool-rs/actions/runs/47040426549)
-verified the signed macOS CLI and desktop and built, tested, and packaged the
-Linux and Windows x86_64 CLIs. All four published archive checksums and eight
-GitHub asset digests passed after download.
-
-Apple accepted CLI submission `a6776813-5d83-49f3-95e2-b02df775f087` and desktop
-submission `86e6ee77-e9a1-4f31-b41f-65cd22f44c5d` with zero issues. The extracted
-desktop passed strict signatures, stapler validation, and Gatekeeper. Local
-validation passed 57 desktop tests and a hardened-runtime StoreAgent test
-using a synthetic TestFlight identity. Real tester downloads and native
-first-time TestFlight sign-in remain open.
-
-The [Homebrew formula and cask](https://github.com/everettjf/homebrew-tap/commit/277c116250e6707f30bb07254b82556894a18ee4)
-point to the verified Mac archives and passed strict online audits and fetch
-checks. The [project website](https://asp.run/ipatool-rs/)
-links to the latest GitHub release, which redirected to v0.3.5 after publication.
 
 ## Version 0.3.4 release (2026-12-01)
 

@@ -1,6 +1,6 @@
 # Remaining work
 
-Status as of 2026-12-02. The 0.3.5 delivery targets are macOS on Apple Silicon, Linux x86_64, and Windows x86_64. Linux ARM64 and Windows ARM64 are no longer release targets. Detailed implementation history and test evidence are in [PORTING.md](PORTING.md).
+Status as of 2026-12-01. The 0.3.4 delivery targets are macOS on Apple Silicon, Linux x86_64, and Windows x86_64. Linux ARM64 and Windows ARM64 are no longer release targets. Detailed implementation history and test evidence are in [PORTING.md](PORTING.md).
 
 Linux x86_64 and Windows x86_64 have native CI test, build, catalog smoke, and release packaging jobs. Both Linux architectures previously passed account-free version and public-search smoke checks in Debian 13 QEMU guests; ARM64 is now deferred. The native CI results and release artifact checks are recorded in [PORTING.md](PORTING.md); account-backed workflows remain open.
 
@@ -29,7 +29,6 @@ checkboxes and local/CI evidence do not close the separate live-validation gates
 - [x] Publish and verify v0.3.0: Developer ID signed/notarized Apple Silicon desktop ZIP and Homebrew cask alongside the three CLI archives. All five main CI jobs, native release CI, four public archive checksums, strict formula/cask audits, actual CLI upgrade/test, GUI installation/trust checks and model preservation passed. See the [release record](PORTING.md#version-030-desktop-and-homebrew-release-2026-11-03).
 - [x] Publish and verify v0.3.3: CI packaging, Apple notarization, all public archive checksums, Homebrew formula and cask audits and installation, and the live website links passed. See the [release record](PORTING.md#version-033-release-2026-12-01).
 - [x] Publish and verify v0.3.4: platform and release CI, Apple notarization, public archive checksums, Homebrew formula and cask audits and upgrades, and the official website download redirect passed. See the [release record](PORTING.md#version-034-release-2026-12-01).
-- [x] Publish v0.3.5 with experimental TestFlight support. Platform and release CI, Apple notarization, and public archive checksums passed. The Homebrew tap and website download link point to the published version. See the [release record](PORTING.md#version-035-release-2026-12-02).
 - [ ] Finish fixture and live validation of the implemented account, download, and FairPlay desktop workflows, including 2FA, credential-store access, task recovery, safe cancellation, and output selection. Keep manual account/private-data checks last.
 - [x] Complete the controlled macOS Apple Silicon FairPlay processing and interruption walkthroughs (2026-11-03): real setup, verified sample, automatic independent reuse after restart, cancellation cleanup, access removal and output preservation. See the acceptance record below.
 
@@ -102,19 +101,6 @@ parity.
 - [ ] Fix any differences found in the above checks, rerun focused and full verification, and update this list and [PORTING.md](PORTING.md).
 
 Do not commit credentials, cookies, downloaded packages, private captures, or enrollment models. Use an isolated state directory for live account tests.
-
-## TestFlight gates
-
-- [ ] On Apple Silicon, use an isolated credential store and an authorized
-  tester account to exchange a real Mac Store context, list an enrolled beta,
-  and download a selected iOS build. Verify the IPA's bundle ID, build number,
-  content encryption, and SINF. Exercise saved-session reuse and revocation.
-- [ ] Verify the same live workflow in the Apple Silicon desktop's TestFlight
-  and Downloads views using a controlled tester account.
-- [ ] Validate a cold-start native Mac account sign-in and TestFlight session
-  without an imported context.
-- [ ] Validate TestFlight downloads on Linux x86_64 and Windows x86_64 after
-  the Apple Silicon live gate passes.
 
 ## Linux and Windows gates
 

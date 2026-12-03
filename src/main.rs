@@ -107,11 +107,6 @@ enum Command {
         #[command(subcommand)]
         command: AuthCommand,
     },
-    /// List and download enrolled iOS TestFlight betas (experimental).
-    Testflight {
-        #[command(subcommand)]
-        command: TestflightCommand,
-    },
     /// Search the public App Store catalog.
     Search {
         term: String,
@@ -647,48 +642,6 @@ enum AuthCommand {
     Revoke,
 }
 
-#[derive(Debug, Subcommand)]
-enum TestflightCommand {
-    /// Manage the separate TestFlight tester session.
-    Auth {
-        #[command(subcommand)]
-        command: TestflightAuthCommand,
-    },
-    /// List betas assigned to the saved TestFlight session.
-    List,
-    /// List available iOS builds for an enrolled beta.
-    Builds {
-        #[arg(short = 'b', long)]
-        bundle_identifier: String,
-    },
-    /// Download an encrypted iOS TestFlight IPA.
-    Download {
-        #[arg(short = 'b', long)]
-        bundle_identifier: String,
-        /// Download this build ID. The default is the latest available iOS build.
-        #[arg(long, value_parser = clap::value_parser!(u64).range(1..))]
-        build_id: Option<u64>,
-        /// Path for a new IPA file.
-        #[arg(short, long)]
-        output: PathBuf,
-    },
-}
-
-#[derive(Debug, Subcommand)]
-enum TestflightAuthCommand {
-    /// Save a private TestFlight session or exchange an authorized Mac Store session.
-    Import {
-        /// Saved TestFlight JSON, Mac Store context JSON, or Mac Store session plist.
-        #[arg(long)]
-        context: PathBuf,
-        /// Matching macOS TestFlight device profile JSON, required for a Store session plist.
-        #[arg(long)]
-        device_profile: Option<PathBuf>,
-    },
-    /// Remove the saved TestFlight session.
-    Revoke,
-}
-
 fn main() {
     if let Err(err) = run() {
         eprintln!("error: {err:#}");
@@ -717,13 +670,8 @@ fn run() -> Result<()> {
     let mut cli = Cli::parse();
     ipatool_rs::transport::set_verbose(cli.verbose);
     ipatool_rs::download_file::set_progress(
-        matches!(
-            &cli.command,
-            Command::Download { .. }
-                | Command::Testflight {
-                    command: TestflightCommand::Download { .. }
-                }
-        ) && !cli.non_interactive
+        matches!(&cli.command, Command::Download { .. })
+            && !cli.non_interactive
             && matches!(cli.format, Format::Text)
             && io::stderr().is_terminal(),
     );
@@ -748,7 +696,6 @@ fn run() -> Result<()> {
             let mut command = Cli::command();
             generate(shell, &mut command, "ipatool", &mut std::io::stdout());
         }
-        Command::Testflight { command } => run_testflight(command, cli.format)?,
         Command::Auth { command } => {
             let account_store = AccountStore::new(open_system_keychain()?);
             match command {
@@ -2082,90 +2029,6 @@ fn run() -> Result<()> {
                 }
             }
         },
-    }
-    Ok(())
-}
-
-fn run_testflight(command: TestflightCommand, format: Format) -> Result<()> {
-    use ipatool_rs::testflight::Client;
-
-    let store = open_system_keychain()?;
-    match command {
-        TestflightCommand::Auth { command } => {
-            let message = match command {
-                TestflightAuthCommand::Import {
-                    context,
-                    device_profile,
-                } => {
-                    Client::import(store.as_ref(), &context, device_profile.as_deref())?;
-                    "TestFlight session saved"
-                }
-                TestflightAuthCommand::Revoke => {
-                    if Client::revoke(store.as_ref())? {
-                        "TestFlight session removed"
-                    } else {
-                        "No TestFlight session was saved"
-                    }
-                }
-            };
-            match format {
-                Format::Json => println!(
-                    "{}",
-                    serde_json::json!({"message": message, "success": true})
-                ),
-                Format::Text => println!("{message}"),
-            }
-        }
-        TestflightCommand::List => {
-            let apps = Client::load(store.as_ref())?.list()?;
-            match format {
-                Format::Json => println!("{}", serde_json::to_string(&apps)?),
-                Format::Text if apps.is_empty() => println!("No enrolled TestFlight betas."),
-                Format::Text => {
-                    for app in apps {
-                        let name = app.name.as_deref().unwrap_or("-");
-                        println!("{}\t{}\t{}", app.id, app.bundle_identifier, name);
-                    }
-                }
-            }
-        }
-        TestflightCommand::Builds { bundle_identifier } => {
-            let builds = Client::load(store.as_ref())?.builds(&bundle_identifier)?;
-            match format {
-                Format::Json => println!("{}", serde_json::to_string(&builds)?),
-                Format::Text if builds.is_empty() => {
-                    println!("No available iOS TestFlight builds.")
-                }
-                Format::Text => {
-                    for build in builds {
-                        println!(
-                            "{}\t{}\t{}\t{}",
-                            build.id,
-                            build.version.as_deref().unwrap_or("-"),
-                            build.build_number.as_deref().unwrap_or("-"),
-                            build.expires_at.as_deref().unwrap_or("-")
-                        );
-                    }
-                }
-            }
-        }
-        TestflightCommand::Download {
-            bundle_identifier,
-            build_id,
-            output,
-        } => {
-            let download =
-                Client::load(store.as_ref())?.download(&bundle_identifier, build_id, &output)?;
-            match format {
-                Format::Json => println!("{}", serde_json::to_string(&download)?),
-                Format::Text => println!(
-                    "Downloaded {} build {} to {}",
-                    download.bundle_identifier,
-                    download.build.id,
-                    download.output.display()
-                ),
-            }
-        }
     }
     Ok(())
 }

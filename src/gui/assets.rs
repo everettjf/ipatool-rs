@@ -16,7 +16,6 @@ impl AssetSource for Assets {
                 "<circle cx='12' cy='12' r='9'/><ellipse cx='12' cy='12' rx='4' ry='9'/><path d='M3 12h18'/>"
             }
             "icons/inbox.svg" => "<path d='m3 14 3-9h12l3 9v5H3zM3 14h5l2 3h4l2-3h5'/>",
-            "icons/asterisk.svg" => "<path d='M12 4v16M5 8l14 8m0-8L5 16'/>",
             "icons/shield-check.svg" => {
                 "<path d='m12 3 8 3v6c0 5-8 9-8 9s-8-4-8-9V6zM8 12l3 3 5-6'/>"
             }

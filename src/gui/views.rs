@@ -46,15 +46,6 @@ pub(super) fn request_description(request: &JobRequest) -> String {
             optional(&value.output),
             if value.purchase { "Yes" } else { "No" }
         ),
-        JobRequest::TestFlightDownload {
-            bundle_identifier,
-            build_id,
-            output,
-            ..
-        } => format!(
-            "TestFlight beta: {bundle_identifier}\nBuild ID: {build_id}\nSave to: {}",
-            path(output)
-        ),
         JobRequest::FairPlay(FairPlayRequest::PrepareAuthorization { import }) => match import {
             Some(input) => format!("Import FairPlay authorization\nFile: {}", path(input)),
             None => "Export FairPlay authorization from this Mac".to_owned(),
@@ -703,7 +694,7 @@ impl DesktopWindow {
                 } else {
                     (
                         "No purchases loaded",
-                        "Refresh your library or try another offer platform on the App Store page.",
+                        "Refresh your library or try another offer platform in Explore.",
                     )
                 };
                 view.child(empty(title, detail, cx))
@@ -756,20 +747,6 @@ impl DesktopWindow {
                         .child(Icon::new(IconName::CircleCheck).small())
                         .child("Signed in to the App Store"),
                 )
-                .when(!account.name.is_empty(), |body| {
-                    body.child(
-                        div()
-                            .debug_selector(|| "account-dialog-name".into())
-                            .child(format!("Name: {}", account.name)),
-                    )
-                })
-                .when(!account.email.is_empty(), |body| {
-                    body.child(
-                        div()
-                            .debug_selector(|| "account-dialog-email".into())
-                            .child(format!("Apple Account: {}", account.email)),
-                    )
-                })
                 .child(muted(format!("Storefront: {}", account.country), cx))
                 .child(
                     Button::new("reauthenticate-account")

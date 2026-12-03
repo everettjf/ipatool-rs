@@ -74,12 +74,6 @@ pub struct JobOutcome {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub enum JobRequest {
     Download(DownloadRequest),
-    TestFlightDownload {
-        bundle_identifier: String,
-        build_id: u64,
-        tester_identity: String,
-        output: PathBuf,
-    },
     FairPlay(FairPlayRequest),
 }
 
