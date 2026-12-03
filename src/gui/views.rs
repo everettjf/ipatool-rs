@@ -756,6 +756,20 @@ impl DesktopWindow {
                         .child(Icon::new(IconName::CircleCheck).small())
                         .child("Signed in to the App Store"),
                 )
+                .when(!account.name.is_empty(), |body| {
+                    body.child(
+                        div()
+                            .debug_selector(|| "account-dialog-name".into())
+                            .child(format!("Name: {}", account.name)),
+                    )
+                })
+                .when(!account.email.is_empty(), |body| {
+                    body.child(
+                        div()
+                            .debug_selector(|| "account-dialog-email".into())
+                            .child(format!("Apple Account: {}", account.email)),
+                    )
+                })
                 .child(muted(format!("Storefront: {}", account.country), cx))
                 .child(
                     Button::new("reauthenticate-account")

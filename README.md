@@ -144,6 +144,14 @@ private JSON export of your own TestFlight session or Mac Store context, in the
 The import saves the TestFlight session in the configured credential store.
 Use `--file-keychain` with an isolated `IPATOOL_STATE_DIR` when testing.
 
+The regular App Store sign-in uses a separate session and cannot export a
+TestFlight context. If you already have a macOS Accounts Store session and
+matching device profile, the desktop accepts the pair directly. To make a
+standalone TestFlight JSON file, use the upstream
+[session export workflow](https://github.com/apple-auth/apple-auth/blob/v0.1.3/docs/full-docs.md#testflight-profile).
+It requires the matching device profile as an input. First-time TestFlight
+sign-in from this desktop remains unverified.
+
 ```sh
 ipatool-rs --file-keychain testflight auth import --context /private/path/tf-session.json
 ipatool-rs --file-keychain testflight list
@@ -276,6 +284,7 @@ prepares Apple sign-in resources when the desktop sign-in form opens. The form
 reports verified resource counts during preparation and shows separate Apple
 authentication and verification states. The signed-in account control and
 verification dialog keep names and email addresses out of status displays.
+Open **Account** to see the signed-in account's name, Apple Account, and storefront.
 
 [Version 0.3.3](https://github.com/everettjf/ipatool-rs/releases/tag/v0.3.3)
 brings one-page offline IPA decryption to the Apple Silicon desktop. Export

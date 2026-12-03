@@ -68,6 +68,7 @@ impl FixtureSession {
     fn account() -> AccountView {
         AccountView {
             email: "fixture@example.invalid".into(),
+            name: "Fixture Account".into(),
             country: "US".into(),
         }
     }
@@ -1881,6 +1882,33 @@ fn a_failed_sign_in_preparation_can_retry_before_authenticating(cx: &mut TestApp
     cx.run_until_parked();
     assert_eq!(session.login_preparations.load(Ordering::SeqCst), 2);
     assert_eq!(*session.login_calls.lock().unwrap(), vec![(true, false)]);
+}
+
+#[gpui::test]
+fn signed_in_identity_is_shown_in_the_account_dialog(cx: &mut TestAppContext) {
+    let (_directory, view, _, mut cx) = setup(cx);
+    let size = gpui::size(gpui::px(1000.), gpui::px(800.));
+    cx.simulate_resize(size);
+    cx.update(|_, cx| {
+        view.update(cx, |this, cx| {
+            this.account = Some(FixtureSession::account());
+            cx.notify();
+        });
+    });
+    cx.draw(Default::default(), size, |window, _| {
+        window.root::<Root>().unwrap().unwrap().into_any_element()
+    });
+    assert!(cx.debug_bounds("account-dialog-name").is_none());
+    assert!(cx.debug_bounds("account-dialog-email").is_none());
+
+    let account = cx.debug_bounds("shell-account").unwrap();
+    cx.simulate_click(account.center(), Default::default());
+    cx.run_until_parked();
+    cx.draw(Default::default(), size, |window, _| {
+        window.root::<Root>().unwrap().unwrap().into_any_element()
+    });
+    assert!(cx.debug_bounds("account-dialog-name").is_some());
+    assert!(cx.debug_bounds("account-dialog-email").is_some());
 }
 
 #[gpui::test]

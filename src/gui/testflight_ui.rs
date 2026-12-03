@@ -319,7 +319,9 @@ impl DesktopWindow {
                 .as_ref()
                 .is_some_and(|failure| failure.kind == FailureKind::UnlockRequired);
         let mut import = v_flex().gap_2()
-            .child(muted("Accept an iOS beta invitation in Apple TestFlight, then import a session for that account.", cx))
+            .when(!has_session, |form| {
+                form.child(muted("TestFlight uses a separate session from the App Store. Accept an iOS beta invitation in Apple TestFlight, then import that account's session here.", cx))
+            })
             .child(h_flex().gap_2().flex_wrap()
                 .child(Button::new("tf-context")
                     .label("Choose session file...")

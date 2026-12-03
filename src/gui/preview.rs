@@ -73,6 +73,7 @@ impl PreviewSession {
         self.generation.fetch_add(1, Ordering::SeqCst);
         AccountView {
             email: "fixture@example.invalid".into(),
+            name: "Fixture Account".into(),
             country: "US".into(),
         }
     }

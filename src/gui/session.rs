@@ -29,6 +29,7 @@ use zeroize::Zeroizing;
 #[derive(Clone)]
 pub struct AccountView {
     pub email: String,
+    pub name: String,
     pub country: String,
 }
 
@@ -115,6 +116,7 @@ impl AccountView {
     fn from_account(account: &Account) -> Self {
         Self {
             email: account.email.clone(),
+            name: account.name.trim().to_owned(),
             country: ipatool_rs::storefront::country_code_from_storefront(&account.store_front)
                 .unwrap_or("Unknown")
                 .to_owned(),
@@ -549,6 +551,7 @@ mod tests {
             .unwrap()
             .unwrap();
         assert_eq!(summary.country, "US");
+        assert_eq!(summary.name, "Fixture Account");
         let generation = session.generation();
         assert!(
             session
