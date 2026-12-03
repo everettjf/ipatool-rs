@@ -64,6 +64,7 @@ fn imported_testflight_session_lists_and_publishes_the_selected_build() {
     let client = Client::load_with(&credentials, || {
         Ok(Box::new(move |request| fixture_service(request, &counter)))
     })
+    .unwrap()
     .unwrap();
     let listed = client.list().unwrap();
     assert_eq!(listed.len(), 1);
@@ -157,12 +158,10 @@ fn imported_testflight_session_lists_and_publishes_the_selected_build() {
     assert!(Client::revoke(&credentials).unwrap());
     assert!(
         Client::load_with(&credentials, || panic!(
-            "an absent session must fail before opening a connection"
+            "an absent session must not open a connection"
         ))
-        .err()
         .unwrap()
-        .to_string()
-        .contains("no saved TestFlight session")
+        .is_none()
     );
 }
 

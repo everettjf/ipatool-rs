@@ -29,6 +29,12 @@ Only the fixture harness accepts the documented synthetic account:
 - Downloads emit synthetic progress for about 20 seconds, then publish a small
   unencrypted fixture ZIP under the harness's own `fixture-output` directory.
   They ignore the requested output destination and never replace existing files.
+- To exercise **TestFlight**, run
+  `printf 'synthetic-testflight-session\n' > "$IPATOOL_STATE_DIR/fixture-testflight.json"`
+  before launching. Use **Choose session file** to select that file, import it,
+  and select **Fixture Beta**. Both available build rows save a synthetic IPA
+  to the path chosen in the Save dialog. **Remove saved session** clears this
+  preview session in memory.
 - Inspecting the generated IPA uses the real shared diagnostic adapter on the
   synthetic file. An automatic saved-model follow-up returns the safe missing-model
   failure so the original successful download and preparation handoff can be

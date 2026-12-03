@@ -567,6 +567,7 @@ impl DesktopWindow {
     }
 
     pub(super) fn clear_secrets(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.testflight.clear_passphrase(window, cx);
         // Replace entities rather than setting an empty value: undo history from
         // a completed credential interaction must not survive into the next one.
         if !self.quit_prompt_open {
@@ -1083,7 +1084,10 @@ impl DesktopWindow {
                 return;
             }
         };
-        let show_parameters = matches!(request, JobRequest::Download(_));
+        let show_parameters = matches!(
+            request,
+            JobRequest::Download(_) | JobRequest::TestFlightDownload { .. }
+        );
         let inline = self.page == Page::FairPlay
             && self.fair.mode == FairMode::Workflow
             && matches!(
@@ -1094,7 +1098,9 @@ impl DesktopWindow {
                 )
             );
         let mut task = TaskRecord::new(id, title, request, self.session.generation());
-        task.account_identity = self.session.account_identity();
+        if !matches!(task.request, JobRequest::TestFlightDownload { .. }) {
+            task.account_identity = self.session.account_identity();
+        }
         task.decrypt_after_download =
             matches!(task.request, JobRequest::Download(_)) && self.preferences.auto_decrypt;
         self.journal.tasks.push(task);
@@ -1116,6 +1122,7 @@ impl DesktopWindow {
             || self.active.is_some()
             || self.account_form.busy
             || self.account_form.verifying
+            || self.testflight.busy()
             || self.library_loading
             || self.version_operation.is_some()
         {
@@ -1183,14 +1190,16 @@ impl DesktopWindow {
                     if cancelled {
                         task.decrypt_after_download = false;
                     }
-                    if task.failure.as_ref().is_some_and(|failure| {
-                        matches!(
-                            failure.kind,
-                            FailureKind::VerificationRequired
-                                | FailureKind::AuthenticationRequired
-                                | FailureKind::UnlockRequired
-                        )
-                    }) {
+                    if !matches!(task.request, JobRequest::TestFlightDownload { .. })
+                        && task.failure.as_ref().is_some_and(|failure| {
+                            matches!(
+                                failure.kind,
+                                FailureKind::VerificationRequired
+                                    | FailureKind::AuthenticationRequired
+                                    | FailureKind::UnlockRequired
+                            )
+                        })
+                    {
                         task.state = TaskState::AwaitingInput;
                     }
                 }
@@ -1288,6 +1297,16 @@ impl DesktopWindow {
             }
             if let JobRequest::Download(download) = request {
                 self.review_download(title, download, window, cx);
+                return;
+            }
+            if let JobRequest::TestFlightDownload {
+                bundle_identifier, ..
+            } = &request
+            {
+                self.open_testflight(cx);
+                self.select_testflight_beta(bundle_identifier, cx);
+                self.shell_focus.focus(window);
+                cx.notify();
                 return;
             }
             if let JobRequest::FairPlay(request) = request {

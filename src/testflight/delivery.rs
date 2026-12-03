@@ -34,6 +34,8 @@ pub(super) fn download(
     destination: &Path,
     fetch: impl FnOnce(&Url, &Path) -> Result<u64>,
 ) -> Result<()> {
+    use crate::application::operation::{self, Stage};
+
     let url = metadata["url"]
         .as_str()
         .context("TestFlight did not return a package URL")?;
@@ -62,7 +64,9 @@ pub(super) fn download(
         .tempdir_in(parent)
         .context("create private TestFlight download directory")?;
     let transport_path = work.path().join("transport.bin");
+    operation::stage(Stage::Downloading)?;
     fetch(&url, &transport_path).context("download TestFlight package")?;
+    operation::stage(Stage::Processing)?;
     let unwrapped_path = work.path().join("applezip.ipa");
     unwrap(
         BufReader::new(File::open(&transport_path)?),
@@ -81,7 +85,7 @@ pub(super) fn download(
         &sinfs,
     )?;
     output.as_file().sync_all().context("sync TestFlight IPA")?;
-    crate::application::operation::publish(|| {
+    operation::publish(|| {
         output
             .persist_noclobber(destination)
             .map_err(|error| error.error)

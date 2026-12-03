@@ -1,6 +1,8 @@
 //! Opt-in native UI fixtures. Compiled only with `gui-test`; never use Apple services.
 
-use super::session::{AccountView, DesktopSession};
+use super::session::{
+    AccountView, DesktopSession, TestFlightAction, TestFlightCatalog, TestFlightResponse,
+};
 use anyhow::{Context, Result, bail};
 use ipatool_rs::{
     App, Platform,
@@ -16,6 +18,7 @@ use ipatool_rs::{
     store_download_product::ListVersionsOutput,
     store_login::{AuthCodeRequired, LoginInput},
     store_owned::OwnedAppsOutput,
+    testflight::{BetaApp, BetaBuild},
 };
 use std::{
     io::Write,
@@ -50,6 +53,7 @@ struct PreviewSession {
     generation: AtomicU64,
     authenticated: AtomicBool,
     expired_once: AtomicBool,
+    testflight: FixtureTestFlight,
 }
 
 impl PreviewSession {
@@ -60,6 +64,7 @@ impl PreviewSession {
             generation: AtomicU64::new(0),
             authenticated: AtomicBool::new(false),
             expired_once: AtomicBool::new(false),
+            testflight: FixtureTestFlight::default(),
         })
     }
 
@@ -165,6 +170,9 @@ impl DesktopSession for PreviewSession {
             release_date: "2026-10-28T00:00:00Z".into(),
         })
     }
+    fn testflight(&self, action: TestFlightAction) -> Result<TestFlightResponse> {
+        self.testflight.run(action)
+    }
     fn execute(
         &self,
         request: JobRequest,
@@ -193,6 +201,7 @@ impl DesktopSession for PreviewSession {
                 let _ = directory.keep();
                 Ok(JobOutcome { summary: summary.into(), artifacts: vec![Artifact { kind: ArtifactKind::Package, path }], details: None })
             }
+            JobRequest::TestFlightDownload { bundle_identifier, build_id, tester_identity, output } => self.testflight.download(&bundle_identifier, build_id, &tester_identity, output),
             JobRequest::FairPlay(request @ FairPlayRequest::Inspect { .. }) => ipatool_rs::application::fairplay::execute(request),
             JobRequest::FairPlay(FairPlayRequest::PrepareAuthorization { import }) => {
                 let fixture_export = self.directory.join("fixture-input/authorization.fpauth");
@@ -205,6 +214,92 @@ impl DesktopSession for PreviewSession {
                 ipatool_rs::application::fairplay::execute_in(request, &self.directory)
             }
             JobRequest::FairPlay(_) => bail!("fixture preview does not run private FairPlay processing"),
+        })
+    }
+}
+
+#[derive(Default)]
+pub(super) struct FixtureTestFlight(AtomicBool);
+
+impl FixtureTestFlight {
+    pub(super) const EXPORT: &[u8] = b"synthetic-testflight-session\n";
+    pub(super) const BUNDLE: &str = "invalid.example.fixture";
+    const TESTER: &str = "fixture-testflight-tester";
+
+    pub(super) fn run(&self, action: TestFlightAction) -> Result<TestFlightResponse> {
+        match action {
+            TestFlightAction::Import { context, profile } => {
+                anyhow::ensure!(
+                    profile.is_none()
+                        && std::fs::metadata(&context)?.len() == Self::EXPORT.len() as u64
+                        && std::fs::read(context)? == Self::EXPORT,
+                    "choose the synthetic TestFlight export"
+                );
+                self.0.store(true, Ordering::SeqCst);
+            }
+            TestFlightAction::Unlock(passphrase) => {
+                anyhow::ensure!(
+                    passphrase.as_str() == "fixture-store-passphrase",
+                    "use the fixture passphrase"
+                );
+            }
+            TestFlightAction::Refresh => {}
+            TestFlightAction::Revoke => self.0.store(false, Ordering::SeqCst),
+            TestFlightAction::Builds {
+                bundle_identifier,
+                tester_identity,
+            } => {
+                self.check(&bundle_identifier, &tester_identity)?;
+                return Ok(TestFlightResponse::Builds(
+                    [(81, "12"), (80, "11")]
+                        .into_iter()
+                        .map(|(id, build_number)| BetaBuild {
+                            id,
+                            version: Some("1.2.0".into()),
+                            build_number: Some(build_number.into()),
+                            expires_at: None,
+                        })
+                        .collect(),
+                ));
+            }
+        }
+        Ok(TestFlightResponse::Catalog(
+            self.0.load(Ordering::SeqCst).then(|| TestFlightCatalog {
+                tester_identity: Self::TESTER.into(),
+                apps: Ok(vec![BetaApp {
+                    id: 42,
+                    bundle_identifier: Self::BUNDLE.into(),
+                    name: Some("Fixture Beta".into()),
+                }]),
+            }),
+        ))
+    }
+
+    fn check(&self, bundle: &str, tester: &str) -> Result<()> {
+        anyhow::ensure!(
+            self.0.load(Ordering::SeqCst) && bundle == Self::BUNDLE && tester == Self::TESTER,
+            "the fixture TestFlight session or beta is unavailable"
+        );
+        Ok(())
+    }
+
+    pub(super) fn download(
+        &self,
+        bundle: &str,
+        build: u64,
+        tester: &str,
+        output: PathBuf,
+    ) -> Result<JobOutcome> {
+        self.check(bundle, tester)?;
+        anyhow::ensure!(matches!(build, 80 | 81), "the fixture build is unavailable");
+        operation::publish(|| write_fixture_package(&output))?;
+        Ok(JobOutcome {
+            summary: "Synthetic TestFlight IPA saved.".into(),
+            artifacts: vec![Artifact {
+                kind: ArtifactKind::Package,
+                path: output,
+            }],
+            details: None,
         })
     }
 }

@@ -215,6 +215,7 @@ fn copy_member(archive: &mut ZipArchive<File>, index: usize, mut output: impl Wr
         let mut buffer = [0; 16 * 1024];
         let mut copied = 0;
         loop {
+            crate::application::operation::check()?;
             let count = reader
                 .read(&mut buffer)
                 .context("decode Apple ZIP LZFSE member")?;
@@ -233,7 +234,8 @@ fn copy_member(archive: &mut ZipArchive<File>, index: usize, mut output: impl Wr
         copied
     } else {
         let mut entry = archive.by_index(index)?;
-        io::copy(&mut entry, &mut output).context("copy TestFlight ZIP member")?
+        crate::application::operation::copy(&mut entry, &mut output)
+            .context("copy TestFlight ZIP member")?
     };
     ensure!(copied == size, "TestFlight ZIP member size mismatch");
     Ok(())

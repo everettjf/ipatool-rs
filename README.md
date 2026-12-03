@@ -19,7 +19,7 @@ Built on the work of [ipatool](https://github.com/majd/ipatool), [UnfairPlay](ht
 | Public catalog | Search applications, look up details, and find the latest external version ID without signing in. |
 | Desktop app | Native dark GPUI desktop for public browsing, account interaction, Library, download tasks, and primary FairPlay workflows. Controlled Apple Silicon download, FairPlay setup and automatic reuse passed; other live gates remain. |
 | Account and Store | Sign in, inspect or revoke saved credentials, obtain free-app licenses, and query purchases and version metadata. |
-| TestFlight (experimental CLI) | Import a tester session, list enrolled betas and available iOS builds, and download an encrypted IPA. Live account acceptance is pending. |
+| TestFlight (experimental) | Import a tester session, list enrolled betas and available iOS builds, and download an encrypted IPA in the desktop app or CLI. Live account acceptance is pending. |
 | Packages | Download entitled IPA or Mac PKG packages, with package metadata and SINF handling. |
 | MCP | Expose six App Store tools to compatible clients over standard input and output. |
 | FairPlay | Current-format authorization export, offline IPA decryption, diagnostics, and advanced model recovery. A signed Apple Silicon test build exported real authorization and decrypted two existing multi-image IPAs with verified plaintext hashes. |
@@ -164,6 +164,14 @@ The download selects the latest available iOS build by default. Pass
 `--build-id` to select one listed by `testflight builds`. The resulting
 IPA retains its FairPlay content encryption. The current CLI starts with an
 existing account context. Keep context files and downloaded packages private.
+
+In the desktop app, open **TestFlight** in the sidebar. Choose the same session
+file there, add the matching device profile if importing a Mac Store plist,
+and click **Import session**. Select a beta, then choose **Download IPA** beside
+the build you want. Save to a new file and follow progress in **Downloads**.
+If the session is saved in the encrypted file store, choose **Use encrypted
+file store** and unlock it first. **Remove saved session** clears the local
+TestFlight credential. The desktop starts with an existing session export.
 
 ### Export FairPlay authorization and decrypt offline
 

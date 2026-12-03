@@ -108,6 +108,8 @@ Do not commit credentials, cookies, downloaded packages, private captures, or en
   tester account to exchange a real Mac Store context, list an enrolled beta,
   and download a selected iOS build. Verify the IPA's bundle ID, build number,
   content encryption, and SINF. Exercise saved-session reuse and revocation.
+- [ ] Verify the same live workflow in the Apple Silicon desktop's TestFlight
+  and Downloads views using a controlled tester account.
 - [ ] Validate a cold-start native Mac account sign-in and TestFlight session
   without an imported context.
 - [ ] Validate TestFlight downloads on Linux x86_64 and Windows x86_64 after

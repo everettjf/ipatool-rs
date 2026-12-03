@@ -5,6 +5,10 @@ use super::{
     DesktopWindow, DownloadRequest, JobRequest, Journal, LoginInput, Mode, Operation, Page,
     Platform, Progress, Stage, TaskRecord, TaskState, appearance,
 };
+use super::{
+    preview::FixtureTestFlight,
+    session::{TestFlightAction, TestFlightResponse},
+};
 use anyhow::Result;
 use gpui::{AppContext, Entity, IntoElement, TestAppContext, VisualTestContext};
 use gpui_component::{Root, WindowExt};
@@ -37,6 +41,7 @@ struct FixtureSession {
     authorization_calls: Mutex<Vec<&'static str>>,
     authorization_denied: AtomicBool,
     export_requires_approval: AtomicBool,
+    testflight: FixtureTestFlight,
 }
 
 impl FixtureSession {
@@ -57,6 +62,7 @@ impl FixtureSession {
             authorization_calls: Mutex::new(Vec::new()),
             authorization_denied: AtomicBool::new(false),
             export_requires_approval: AtomicBool::new(false),
+            testflight: FixtureTestFlight::default(),
         }
     }
     fn account() -> AccountView {
@@ -177,12 +183,32 @@ impl DesktopSession for FixtureSession {
             release_date: "2026-10-28T00:00:00Z".into(),
         })
     }
+    fn testflight(&self, action: TestFlightAction) -> Result<TestFlightResponse> {
+        self.testflight.run(action)
+    }
     fn execute(
         &self,
         request: JobRequest,
         generation: u64,
         operation: &Operation,
     ) -> Result<JobOutcome> {
+        if let JobRequest::TestFlightDownload {
+            bundle_identifier,
+            build_id,
+            tester_identity,
+            output,
+        } = &request
+        {
+            self.jobs.lock().unwrap().push(request.clone());
+            return operation.run(|| {
+                self.testflight.download(
+                    bundle_identifier,
+                    *build_id,
+                    tester_identity,
+                    output.clone(),
+                )
+            });
+        }
         if matches!(request, JobRequest::Download(_)) {
             assert_eq!(generation, self.generation());
         }
@@ -259,6 +285,69 @@ impl DesktopSession for FixtureSession {
             })
         })
     }
+}
+
+#[gpui::test]
+fn testflight_downloads_the_selected_build_without_an_app_store_login(cx: &mut TestAppContext) {
+    let (directory, view, session, mut visual) = setup(cx);
+    let export = directory.path().join("fixture.json");
+    std::fs::write(&export, FixtureTestFlight::EXPORT).unwrap();
+    let size = gpui::size(gpui::px(900.), gpui::px(650.));
+    visual.simulate_resize(size);
+    let click = |cx: &mut VisualTestContext, selector: &'static str| {
+        cx.draw(Default::default(), size, |window, _| {
+            window.root::<Root>().unwrap().unwrap().into_any_element()
+        });
+        let bounds = cx
+            .debug_bounds(selector)
+            .expect("TestFlight control was painted");
+        cx.simulate_click(bounds.center(), Default::default());
+        cx.run_until_parked();
+    };
+    click(&mut visual, "nav-TestFlight");
+    visual.update(|_, cx| {
+        view.update(cx, |this, cx| {
+            assert!(this.page == Page::TestFlight && this.account.is_none());
+            // GPUI's test platform does not implement the native open dialog.
+            this.run_testflight(
+                TestFlightAction::Import {
+                    context: export,
+                    profile: None,
+                },
+                cx,
+            );
+        });
+    });
+    visual.run_until_parked();
+    click(&mut visual, "tf-beta-invalid.example.fixture");
+    click(&mut visual, "tf-download-80");
+    assert!(cx.did_prompt_for_new_path());
+    let output = directory.path().join("selected.ipa");
+    cx.simulate_new_path_selection(|_| Some(output.clone()));
+    visual.run_until_parked();
+    assert!(output.is_file());
+    visual.update(|_, cx| {
+        let desktop = view.read(cx);
+        assert!(desktop.page == Page::Downloads);
+        let task = &desktop.journal.tasks[0];
+        assert_eq!(task.state, TaskState::Succeeded);
+        assert_eq!(task.outcome.as_ref().unwrap().artifacts[0].path, output);
+    });
+    assert!(matches!(session.jobs.lock().unwrap().as_slice(),
+        [JobRequest::TestFlightDownload {bundle_identifier, build_id: 80, output: path, ..}]
+            if bundle_identifier == FixtureTestFlight::BUNDLE && path == &output
+    ));
+    assert!(session.login_calls.lock().unwrap().is_empty());
+    click(&mut visual, "nav-TestFlight");
+    click(&mut visual, "tf-remove-session");
+    assert!(matches!(
+        session.testflight(TestFlightAction::Refresh).unwrap(),
+        TestFlightResponse::Catalog(None)
+    ));
+    visual.update(|_, cx| {
+        assert!(!view.read(cx).testflight.has_session());
+    });
+    assert!(output.is_file());
 }
 
 fn setup(

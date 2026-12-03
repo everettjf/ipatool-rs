@@ -19,6 +19,7 @@ use reqwest::{
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha1::{Digest, Sha1};
+use sha2::Sha256;
 use url::Url;
 use zeroize::{ZeroizeOnDrop, Zeroizing};
 
@@ -78,6 +79,11 @@ pub struct Client {
 
 impl Client {
     pub fn load(store: &dyn CredentialStore) -> Result<Self> {
+        Self::load_optional(store)?
+            .context("no saved TestFlight session; run testflight auth import")
+    }
+
+    pub fn load_optional(store: &dyn CredentialStore) -> Result<Option<Self>> {
         Self::load_with(store, || {
             let transport = Transport::new()?;
             Ok(Box::new(move |request| {
@@ -89,17 +95,25 @@ impl Client {
     fn load_with(
         store: &dyn CredentialStore,
         open_sender: impl FnOnce() -> Result<RequestSender>,
-    ) -> Result<Self> {
-        let encoded = Zeroizing::new(
-            store
-                .get(SESSION_KEY)?
-                .context("no saved TestFlight session; run testflight auth import")?,
-        );
+    ) -> Result<Option<Self>> {
+        let Some(encoded) = store.get(SESSION_KEY)?.map(Zeroizing::new) else {
+            return Ok(None);
+        };
         let session = parse_session(&encoded)?;
-        Ok(Self {
+        Ok(Some(Self {
             send_request: open_sender()?,
             session,
-        })
+        }))
+    }
+
+    /// Stable account identity used to bind desktop jobs without saving tokens.
+    pub fn tester_identity(&self) -> String {
+        let mut hash = Sha256::new();
+        for part in [&self.session.account_id, &self.session.dsid] {
+            hash.update((part.len() as u64).to_be_bytes());
+            hash.update(part.as_bytes());
+        }
+        format!("{:x}", hash.finalize())
     }
 
     /// Accept a saved TestFlight session or exchange an authorized Mac Store session.
@@ -182,6 +196,8 @@ impl Client {
         make_kbsync: impl FnOnce(&[u8; 20], u64) -> Result<Vec<u8>>,
         fetch: impl FnOnce(&Url, &Path) -> Result<u64>,
     ) -> Result<Download> {
+        use crate::application::operation::{self, Stage};
+
         ensure!(
             destination.file_name().is_some(),
             "an IPA output file is required"
@@ -191,16 +207,19 @@ impl Client {
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
             Err(error) => return Err(error).context("inspect IPA output path"),
         }
+        operation::stage(Stage::Metadata)?;
         let app = self.app(bundle)?;
         let build = self
             .builds_for(&app)?
             .into_iter()
             .find(|build| build_id.is_none_or(|id| id == build.id))
             .context("no matching available iOS TestFlight build")?;
+        operation::check()?;
         let device = hardware_id(&self.session.udid)?;
         let dsid = positive_id(&self.session.dsid).context("invalid TestFlight DSID")?;
         let kbsync = make_kbsync(&device, dsid)?;
         ensure!(kbsync.len() == 212, "unexpected TestFlight KBSync size");
+        operation::check()?;
         let metadata = self.send(
             2,
             &format!("apps/{}/builds/{}/install", app.id, build.id),
@@ -237,6 +256,7 @@ impl Client {
     }
 
     fn send(&self, version: u8, resource: &str, body: Option<Value>) -> Result<Value> {
+        crate::application::operation::check()?;
         let request = self.session.request(version, resource, body)?;
         let response =
             (self.send_request)(request).map_err(|_| anyhow!("TestFlight request failed"))?;

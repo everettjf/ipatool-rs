@@ -46,6 +46,15 @@ pub(super) fn request_description(request: &JobRequest) -> String {
             optional(&value.output),
             if value.purchase { "Yes" } else { "No" }
         ),
+        JobRequest::TestFlightDownload {
+            bundle_identifier,
+            build_id,
+            output,
+            ..
+        } => format!(
+            "TestFlight beta: {bundle_identifier}\nBuild ID: {build_id}\nSave to: {}",
+            path(output)
+        ),
         JobRequest::FairPlay(FairPlayRequest::PrepareAuthorization { import }) => match import {
             Some(input) => format!("Import FairPlay authorization\nFile: {}", path(input)),
             None => "Export FairPlay authorization from this Mac".to_owned(),

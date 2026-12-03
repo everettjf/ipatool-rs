@@ -13,9 +13,9 @@ It writes `target/release/ipatool-macos-arm64` and applies an ad-hoc signature.
 The original `scripts/build-macos.sh` command still builds a universal executable
 if x86_64 support is resumed. A local signature is not Apple notarization.
 
-## Experimental TestFlight CLI
+## Experimental TestFlight
 
-The CLI implements the enrolled-tester session and delivery workflow using
+The CLI and desktop implement the enrolled-tester session and delivery workflow using
 [apple-auth v0.1.3](https://github.com/apple-auth/apple-auth/tree/v0.1.3) as a
 reference. TestFlight uses its own credential key. An existing Mac Store context
 can be exchanged for a TestFlight session, or a saved TestFlight session can
@@ -51,6 +51,16 @@ now write Unix attributes explicitly on every host.
 
 Live account-backed verification and native cold-start Mac sign-in remain open.
 See the [TestFlight gates](TODO.md#testflight-gates).
+
+The GPUI sidebar opens a TestFlight workspace for session import or removal,
+beta selection, and per-build downloads. The desktop reuses the Rust TestFlight
+client and the existing cancellable Downloads queue. A download is bound to the
+tester account active when the build was selected. Its task history records the
+build and output path without session tokens or the path to the session export.
+A GPUI fixture exercises the 900 × 650 workspace, queues an older build through
+the Save dialog without an App Store login, and removes the TestFlight session
+while preserving the IPA. A worker test verifies account-change rejection
+before download and that removing a TestFlight session keeps the App Store account.
 
 ## Latest FairPlay acceptance (2026-11-03)
 
