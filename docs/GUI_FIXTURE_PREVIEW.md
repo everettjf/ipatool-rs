@@ -31,8 +31,8 @@ Only the fixture harness accepts the documented synthetic account:
   They ignore the requested output destination and never replace existing files.
 - To exercise **TestFlight**, run
   `printf 'synthetic-testflight-session\n' > "$IPATOOL_STATE_DIR/fixture-testflight.json"`
-  before launching. Use **Choose session file** to select that file, import it,
-  and select **Fixture Beta**. Both available build rows save a synthetic IPA
+  before launching. Use **Import session** to select that file. **Fixture Beta**
+  is selected automatically once the import finishes. Both build rows save a synthetic IPA
   to the path chosen in the Save dialog. **Remove saved session** clears this
   preview session in memory.
 - Inspecting the generated IPA uses the real shared diagnostic adapter on the

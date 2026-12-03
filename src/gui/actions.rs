@@ -529,6 +529,9 @@ impl DesktopWindow {
         if self.page == Page::Library {
             self.load_library(cx);
         }
+        if self.page == Page::TestFlight {
+            self.open_testflight(cx);
+        }
         self.journal.resume_account(
             self.session.account_identity().as_deref(),
             self.session.generation(),

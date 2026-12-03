@@ -314,17 +314,10 @@ fn testflight_downloads_the_selected_build_without_an_app_store_login(cx: &mut T
         view.update(cx, |this, cx| {
             assert!(this.page == Page::TestFlight && this.account.is_none());
             // GPUI's test platform does not implement the native open dialog.
-            this.run_testflight(
-                TestFlightAction::Import {
-                    context: export,
-                    profile: None,
-                },
-                cx,
-            );
+            this.testflight_export_selected(export, false, cx);
         });
     });
     visual.run_until_parked();
-    click(&mut visual, "tf-beta-invalid.example.fixture");
     click(&mut visual, "tf-download-80");
     assert!(cx.did_prompt_for_new_path());
     let output = directory.path().join("selected.ipa");
@@ -410,6 +403,40 @@ fn setup_with_history(
     // Keep no test-global environment or credential configuration.
     visual.update(|_, _| {});
     (directory, desktop.unwrap(), session, visual)
+}
+
+#[gpui::test]
+fn testflight_reloads_after_the_app_store_credential_store_is_opened(cx: &mut TestAppContext) {
+    let (directory, view, session, mut visual) = setup(cx);
+    visual.update(|_, cx| {
+        view.update(cx, |this, cx| this.open_testflight(cx));
+    });
+    visual.run_until_parked();
+    visual.update(|_, cx| assert!(!view.read(cx).testflight.has_session()));
+
+    let export = directory.path().join("fixture.json");
+    std::fs::write(&export, FixtureTestFlight::EXPORT).unwrap();
+    session
+        .testflight(TestFlightAction::Import {
+            context: export,
+            profile: None,
+        })
+        .unwrap();
+
+    visual.update(|window, cx| {
+        view.update(cx, |this, cx| {
+            this.open_account(window, cx);
+            this.account_form.force_file = false;
+            this.submit_account(true, window, cx);
+        });
+    });
+    visual.run_until_parked();
+    visual.update(|_, cx| {
+        let desktop = view.read(cx);
+        assert!(desktop.page == Page::TestFlight);
+        assert!(desktop.account.is_some());
+        assert!(desktop.testflight.has_session());
+    });
 }
 
 #[gpui::test]

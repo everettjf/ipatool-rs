@@ -173,10 +173,13 @@ The download selects the latest available iOS build by default. Pass
 IPA retains its FairPlay content encryption. The current CLI starts with an
 existing account context. Keep context files and downloaded packages private.
 
-In the desktop app, open **TestFlight** in the sidebar. Choose the same session
-file there, add the matching device profile if importing a Mac Store plist,
-and click **Import session**. Select a beta, then choose **Download IPA** beside
-the build you want. Save to a new file and follow progress in **Downloads**.
+Open **TestFlight** in the desktop sidebar to load a saved tester session.
+For first-time setup, click **Import session** and choose your export. A Mac
+Store plist also needs its matching device profile. Selecting the last required
+file starts the import and loads the beta list. The desktop opens the build
+list automatically when there is one beta. With several betas, select one to
+see its builds. Choose **Download IPA**, save to a new file, and follow progress
+in **Downloads**.
 If the session is saved in the encrypted file store, choose **Use encrypted
 file store** and unlock it first. **Remove saved session** clears the local
 TestFlight credential. The desktop starts with an existing session export.

@@ -7,14 +7,13 @@ use gpui_component::spinner::Spinner;
 use ipatool_rs::testflight::{BetaApp, BetaBuild};
 
 pub(super) struct TestFlightPage {
-    opened: bool,
+    catalog_generation: Option<u64>,
     busy: Option<&'static str>,
     tester_identity: Option<String>,
     apps: Vec<BetaApp>,
     selected: Option<String>,
     builds: Option<Vec<BetaBuild>>,
-    context: Option<PathBuf>,
-    profile: Option<PathBuf>,
+    store_plist: Option<PathBuf>,
     show_unlock: bool,
     passphrase: Entity<InputState>,
     error: Option<Failure>,
@@ -23,14 +22,13 @@ pub(super) struct TestFlightPage {
 impl TestFlightPage {
     pub(super) fn new(window: &mut Window, cx: &mut App) -> Self {
         Self {
-            opened: false,
+            catalog_generation: None,
             busy: None,
             tester_identity: None,
             apps: Vec::new(),
             selected: None,
             builds: None,
-            context: None,
-            profile: None,
+            store_plist: None,
             show_unlock: false,
             passphrase: field(window, cx, "File-store passphrase", "", true),
             error: None,
@@ -50,20 +48,12 @@ impl TestFlightPage {
             self.passphrase = field(window, cx, "File-store passphrase", "", true);
         }
     }
-
-    fn needs_profile(&self) -> bool {
-        self.context
-            .as_deref()
-            .and_then(Path::extension)
-            .is_some_and(|ext| ext.eq_ignore_ascii_case("plist"))
-    }
 }
 
 impl DesktopWindow {
     pub(super) fn open_testflight(&mut self, cx: &mut Context<Self>) {
         self.page = Page::TestFlight;
-        if !self.testflight.opened {
-            self.testflight.opened = true;
+        if self.testflight.catalog_generation != Some(self.session.generation()) {
             self.run_testflight(TestFlightAction::Refresh, cx);
         }
     }
@@ -90,6 +80,17 @@ impl DesktopWindow {
         }
         let importing = matches!(action, TestFlightAction::Import { .. });
         let unlocking = matches!(action, TestFlightAction::Unlock(_));
+        let revoking = matches!(action, TestFlightAction::Revoke);
+        let catalog_request = !matches!(action, TestFlightAction::Builds { .. });
+        let generation = self.session.generation();
+        let credential_store_changed = matches!(action, TestFlightAction::Refresh)
+            && self.testflight.catalog_generation != Some(generation);
+        if credential_store_changed {
+            self.testflight.tester_identity = None;
+            self.testflight.apps.clear();
+            self.testflight.selected = None;
+            self.testflight.builds = None;
+        }
         let (activity, advice) = match &action {
             TestFlightAction::Refresh => (
                 "Loading enrolled betas...",
@@ -121,16 +122,31 @@ impl DesktopWindow {
             let _ = view.update(cx, |this, cx| {
                 let state = &mut this.testflight;
                 state.busy = None;
+                if catalog_request {
+                    state.catalog_generation = Some(generation);
+                }
+                let mut next_beta = None;
                 match result {
                     Ok(TestFlightResponse::Catalog(catalog)) => {
-                        state.tester_identity = None;
+                        let previous_tester = state.tester_identity.take();
+                        let previous_beta = state.selected.take();
                         state.apps.clear();
-                        state.selected = None;
                         state.builds = None;
                         if let Some(catalog) = catalog {
+                            let same_tester =
+                                previous_tester.as_ref() == Some(&catalog.tester_identity);
                             state.tester_identity = Some(catalog.tester_identity);
                             match catalog.apps {
-                                Ok(apps) => state.apps = apps,
+                                Ok(apps) => {
+                                    next_beta = match apps.as_slice() {
+                                        [app] => Some(app.bundle_identifier.clone()),
+                                        _ => previous_beta.filter(|bundle| {
+                                            same_tester
+                                                && apps.iter().any(|app| &app.bundle_identifier == bundle)
+                                        }),
+                                    };
+                                    state.apps = apps;
+                                }
                                 Err(error) => {
                                     state.error = Some(testflight_failure(
                                         &error,
@@ -139,9 +155,8 @@ impl DesktopWindow {
                                 }
                             }
                         }
-                        if importing {
-                            state.context = None;
-                            state.profile = None;
+                        if importing || revoking {
+                            state.store_plist = None;
                         }
                         if unlocking {
                             state.show_unlock = false;
@@ -153,6 +168,9 @@ impl DesktopWindow {
                 if this.quit_requested && !this.account_busy() {
                     cx.quit();
                     return;
+                }
+                if let Some(bundle) = next_beta {
+                    this.select_testflight_beta(&bundle, cx);
                 }
                 this.start_next(cx);
                 cx.notify();
@@ -211,17 +229,46 @@ impl DesktopWindow {
                 && let Some(path) = paths.into_iter().next()
             {
                 let _ = view.update_in(cx, |this, _, cx| {
-                    if profile {
-                        this.testflight.profile = Some(path);
-                    } else {
-                        this.testflight.context = Some(path);
-                        this.testflight.profile = None;
-                    }
-                    cx.notify();
+                    this.testflight_export_selected(path, profile, cx);
                 });
             }
         })
         .detach();
+    }
+
+    pub(super) fn testflight_export_selected(
+        &mut self,
+        path: PathBuf,
+        profile: bool,
+        cx: &mut Context<Self>,
+    ) {
+        if self.page != Page::TestFlight
+            || self.quit_requested
+            || self.testflight.busy()
+            || self.account_form.busy
+            || self.testflight_download_active()
+        {
+            return;
+        }
+        let (context, profile) = if profile {
+            let Some(context) = self.testflight.store_plist.clone() else {
+                return;
+            };
+            (context, Some(path))
+        } else {
+            self.testflight.store_plist = None;
+            if path
+                .extension()
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("plist"))
+            {
+                self.testflight.store_plist = Some(path);
+                self.testflight.error = None;
+                cx.notify();
+                return;
+            }
+            (path, None)
+        };
+        self.run_testflight(TestFlightAction::Import { context, profile }, cx);
     }
 
     fn save_testflight_build(
@@ -324,29 +371,15 @@ impl DesktopWindow {
             })
             .child(h_flex().gap_2().flex_wrap()
                 .child(Button::new("tf-context")
-                    .label("Choose session file...")
+                .label("Import session...")
                     .disabled(session_edit_blocked)
                     .on_click(cx.listener(|this, _, window, cx| this.pick_testflight_export(false, window, cx))))
-                .when_some(state.context.as_deref().and_then(Path::file_name), |row, name| {
+                .when_some(state.store_plist.as_deref().and_then(Path::file_name), |row, name| {
                     row.child(muted(name.to_string_lossy().into_owned(), cx))
-                })
-                .when(state.needs_profile(), |row| {
-                    row.child(Button::new("tf-profile")
+                        .child(Button::new("tf-profile")
                         .label("Choose device profile...")
                         .disabled(session_edit_blocked)
                         .on_click(cx.listener(|this, _, window, cx| this.pick_testflight_export(true, window, cx))))
-                    .when_some(state.profile.as_deref().and_then(Path::file_name), |row, name| {
-                        row.child(muted(name.to_string_lossy().into_owned(), cx))
-                    })
-                })
-                .when(state.context.is_some(), |row| {
-                    row.child(Button::new("tf-import").primary().label("Import session")
-                        .disabled(session_edit_blocked || state.needs_profile() && state.profile.is_none())
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            if let Some(context) = this.testflight.context.clone() {
-                                this.run_testflight(TestFlightAction::Import { context, profile: this.testflight.profile.clone() }, cx);
-                            }
-                        })))
                 }));
         if show_unlock {
             import = import.child(

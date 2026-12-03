@@ -61,6 +61,11 @@ A GPUI fixture exercises the 900 × 650 workspace, queues an older build through
 the Save dialog without an App Store login, and removes the TestFlight session
 while preserving the IPA. A worker test verifies account-change rejection
 before download and that removing a TestFlight session keeps the App Store account.
+The desktop loads saved TestFlight credentials on demand. When an App Store
+sign-in or unlock opens a credential store, the next TestFlight visit reloads
+it automatically. File selection commits the import once all required inputs
+are selected, and a single enrolled beta opens its builds automatically.
+These UI paths also work in the offline controller fixture.
 
 ## Latest FairPlay acceptance (2026-11-03)
 
