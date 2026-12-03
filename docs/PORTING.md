@@ -148,6 +148,27 @@ preparation per attempt, and retry after preparation fails before login.
 An isolated native fixture walkthrough verified the account control and that
 the verification and account dialogs do not repeat the identity.
 
+## Version 0.3.5 release (2026-12-02)
+
+All five [platform checks](https://github.com/everettjf/ipatool-rs/actions/runs/47037598005)
+passed on the tagged source `e57f3f0ea31496eca72515b11a6f58925ef71f96`.
+The [release workflow](https://github.com/everettjf/ipatool-rs/actions/runs/47040426549)
+verified the signed macOS CLI and desktop and built, tested, and packaged the
+Linux and Windows x86_64 CLIs. All four published archive checksums and eight
+GitHub asset digests passed after download.
+
+Apple accepted CLI submission `a6776813-5d83-49f3-95e2-b02df775f087` and desktop
+submission `86e6ee77-e9a1-4f31-b41f-65cd22f44c5d` with zero issues. The extracted
+desktop passed strict signatures, stapler validation, and Gatekeeper. Local
+validation passed 57 desktop tests and a hardened-runtime StoreAgent test
+using a synthetic TestFlight identity. Real tester downloads and native
+first-time TestFlight sign-in remain open.
+
+The [Homebrew formula and cask](https://github.com/everettjf/homebrew-tap/commit/277c116250e6707f30bb07254b82556894a18ee4)
+point to the verified Mac archives and passed strict online audits and fetch
+checks. The [project website](https://asp.run/ipatool-rs/)
+links to the latest GitHub release, which redirected to v0.3.5 after publication.
+
 ## Version 0.3.4 release (2026-12-01)
 
 All five [platform CI jobs](https://github.com/everettjf/ipatool-rs/actions/runs/46725985479)
