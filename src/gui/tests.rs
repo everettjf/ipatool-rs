@@ -305,6 +305,10 @@ fn testflight_downloads_the_selected_build_without_an_app_store_login(cx: &mut T
         cx.run_until_parked();
     };
     click(&mut visual, "nav-TestFlight");
+    let app_store = visual.debug_bounds("nav-App Store").unwrap();
+    let testflight = visual.debug_bounds("nav-TestFlight").unwrap();
+    let library = visual.debug_bounds("nav-Library").unwrap();
+    assert!(app_store.origin.y < testflight.origin.y && testflight.origin.y < library.origin.y);
     visual.update(|_, cx| {
         view.update(cx, |this, cx| {
             assert!(this.page == Page::TestFlight && this.account.is_none());

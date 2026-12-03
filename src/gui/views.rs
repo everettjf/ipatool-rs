@@ -703,7 +703,7 @@ impl DesktopWindow {
                 } else {
                     (
                         "No purchases loaded",
-                        "Refresh your library or try another offer platform in Explore.",
+                        "Refresh your library or try another offer platform on the App Store page.",
                     )
                 };
                 view.child(empty(title, detail, cx))

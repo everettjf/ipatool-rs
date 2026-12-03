@@ -86,7 +86,7 @@ enum Page {
 impl Page {
     fn title(self) -> &'static str {
         match self {
-            Self::Explore => "Explore",
+            Self::Explore => "App Store",
             Self::Library => "Library",
             Self::TestFlight => "TestFlight",
             Self::Downloads => "Downloads",
@@ -722,10 +722,10 @@ impl Render for DesktopWindow {
             .children(
                 [
                     Page::Explore,
+                    Page::TestFlight,
                     Page::Library,
                     Page::Downloads,
                     Page::FairPlay,
-                    Page::TestFlight,
                 ]
                 .into_iter()
                 .enumerate()
