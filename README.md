@@ -282,12 +282,17 @@ automatically and clear the previous selection while loading. Select a result to
 inspect metadata or copy identifiers, JSON, and CLI commands. Queries run in the
 background and report loading, empty, and error states.
 
+[Version 0.3.5](https://github.com/everettjf/ipatool-rs/releases/tag/v0.3.5)
+adds experimental TestFlight browsing and downloads to the CLI and desktop.
+Open TestFlight to load a saved tester session on demand. First-time setup
+requires an existing session export. The **Account** dialog shows the
+signed-in account's name, Apple Account, and storefront.
+
 [Version 0.3.4](https://github.com/everettjf/ipatool-rs/releases/tag/v0.3.4)
 prepares Apple sign-in resources when the desktop sign-in form opens. The form
 reports verified resource counts during preparation and shows separate Apple
 authentication and verification states. The signed-in account control and
 verification dialog keep names and email addresses out of status displays.
-Open **Account** to see the signed-in account's name, Apple Account, and storefront.
 
 [Version 0.3.3](https://github.com/everettjf/ipatool-rs/releases/tag/v0.3.3)
 brings one-page offline IPA decryption to the Apple Silicon desktop. Export
