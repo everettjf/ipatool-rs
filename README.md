@@ -1,58 +1,31 @@
 # ipatool-rs
 
-A native dark desktop and CLI for App Store search, account access, IPA / PKG downloads, and guided FairPlay workflows in Rust.
+Search the App Store, browse your purchases, and download IPA or PKG files on **Apple Silicon Macs**. Choose a native desktop app, a CLI, or both. The CLI also serves six App Store tools over MCP.
 
-[![Release](https://img.shields.io/badge/releases-download-178c82?style=flat-square)](https://github.com/everettjf/ipatool-rs/releases)
-[![License: MIT](https://img.shields.io/badge/license-MIT-487bc4?style=flat-square)](LICENSE)
-[![Platforms](https://img.shields.io/badge/platforms-macOS%20arm64-7356a8?style=flat-square)](#platforms)
+[![Release](https://img.shields.io/github/v/release/everettjf/ipatool-rs?style=flat-square)](https://github.com/everettjf/ipatool-rs/releases/latest)
+[![macOS](https://img.shields.io/badge/macOS-Apple%20Silicon-7356a8?style=flat-square)](#install)
+[![License](https://img.shields.io/badge/license-MIT-487bc4?style=flat-square)](LICENSE)
 
-Built on the work of [ipatool](https://github.com/majd/ipatool), [UnfairPlay](https://github.com/DrWhax/unfairplay), and their contributors. The combined Go project `ipatool-fairplay` is the direct reference for this port. Thank you to the original authors and maintainers.
+[Install](#install) · [Quick start](#quick-start) · [FairPlay](#fairplay) · [Commands](#commands) · [MCP](#mcp) · [Development](#development)
 
-> **Experimental Rust rewrite.** This project was created to use otherwise-unused Codex quota and explore whether Codex could carry a substantial port through implementation, testing, and release. For practical use, prefer the original projects. Full parity remains under validation; see [known limitations](#known-limitations).
+> **Experimental Rust rewrite.** This project started as a way to use otherwise-unused Codex quota and test whether Codex could carry a substantial port of the Go project `ipatool-fairplay` through release. For practical use, we recommend the original [ipatool](https://github.com/majd/ipatool) and [UnfairPlay](https://github.com/DrWhax/unfairplay). See [known limitations](#known-limitations) for what remains unverified.
 
-[Install](#install) · [Quick start](#quick-start) · [Commands](#commands) · [Desktop app](#desktop-app-gpui) · [Architecture](#architecture) · [MCP](#mcp) · [Development](#development) · [Documentation](#documentation)
-
-## Features
-
-| Area | Capabilities |
-| --- | --- |
-| Public catalog | Search applications, look up details, and find the latest external version ID without signing in. |
-| Desktop app | Native dark GPUI desktop for public browsing, account interaction, Library, download tasks, and primary FairPlay workflows. Controlled Apple Silicon download, FairPlay setup and automatic reuse passed; other live gates remain. |
-| Account and Store | Sign in, inspect or revoke saved credentials, obtain free-app licenses, and query purchases and version metadata. |
-| Packages | Download entitled IPA or Mac PKG packages, with package metadata and SINF handling. |
-| MCP | Expose six App Store tools to compatible clients over standard input and output. |
-| FairPlay | Current-format authorization export, offline IPA decryption, diagnostics, and advanced model recovery. A signed Apple Silicon test build exported real authorization and decrypted two existing multi-image IPAs with verified plaintext hashes. |
-
-## Platforms
-
-The following release targets are available:
-
-| Operating system | Architecture | Distribution | Current scope |
-| --- | --- | --- | --- |
-| macOS | Apple Silicon / arm64 | Homebrew formula (CLI), cask (GUI), `.tar.gz` / `.zip` | Developer ID signed and notarized CLI and desktop; controlled account, download and FairPlay setup/reuse checked. |
-
-Releases are available only for macOS on Apple Silicon. The platforms accepted by `--platform` select an App Store offer; they do not expand the host operating systems supported by this release.
+![The desktop app showing public US App Store results for ScriptWidget and the selected app’s details](docs/screenshots/release-desktop.png)
 
 ## Install
 
-### Desktop on Apple Silicon macOS
+Releases support **macOS on Apple Silicon only**. The desktop app requires macOS 12 or later. Exporting protected FairPlay authorization requires macOS 13 or later and administrator approval.
+
+### Desktop app
 
 ```sh
 brew tap everettjf/tap
 brew install --cask everettjf/tap/ipatool-rs-gui
 ```
 
-Open **IPATOOL-RS** from Applications. Requires macOS 12 or later; protected
-FairPlay export requires macOS 13 or later and explicit administrator approval
-when the authorization databases are protected. Open **Decrypt IPA**, export
-authorization from the Mac App Store session once, then choose an IPA on the
-same page. Later matching IPA downloads can reuse it. Remove collection access
-in the app before uninstalling it.
+Open **IPATOOL-RS** from Applications. In **Explore**, search for `ScriptWidget` and select a result to see its details or copy a CLI command. You can browse without signing in.
 
-For upgrades, use `brew upgrade --cask everettjf/tap/ipatool-rs-gui`. The CLI and
-desktop are installed separately; you can use either or both.
-
-### CLI on Apple Silicon macOS
+### CLI
 
 ```sh
 brew tap everettjf/tap
@@ -60,43 +33,35 @@ brew install everettjf/tap/ipatool-rs
 ipatool-rs --version
 ```
 
-For an existing installation, use `brew upgrade everettjf/tap/ipatool-rs`.
-
-### Release archives
-
-Download the matching archive and its companion `.sha256` file from [GitHub Releases](https://github.com/everettjf/ipatool-rs/releases/latest):
-
-| Platform | Archive |
-| --- | --- |
-| macOS arm64 desktop | [Latest release](https://github.com/everettjf/ipatool-rs/releases/latest) — choose `*-gui-macos-arm64.zip`, then move `IPATOOL-RS.app` to Applications |
-| macOS arm64 CLI | [Latest release](https://github.com/everettjf/ipatool-rs/releases/latest) — choose `*-macos-arm64.tar.gz` |
-
-For CLI archives, verify the checksum, extract the archive, and put the directory containing `ipatool-rs` on your `PATH`. The installed command is **`ipatool-rs`** and can coexist with the original `ipatool`.
+The installed command is `ipatool-rs`, so you can keep the original `ipatool` installed.
 
 <details>
-<summary>Checksum verification</summary>
+<summary>Upgrade with Homebrew</summary>
 
-Run the check from the directory containing both the archive and its checksum file. Keep only the release you want to verify in that directory; the wildcards below match its downloaded filenames.
-
-macOS:
+Run the command for each component you installed.
 
 ```sh
-shasum -a 256 -c ipatool-rs-*-macos-arm64.tar.gz.sha256
+brew upgrade --cask everettjf/tap/ipatool-rs-gui
+brew upgrade everettjf/tap/ipatool-rs
 ```
 
-For the macOS desktop ZIP:
+</details>
 
-```sh
-shasum -a 256 -c ipatool-rs-*-gui-macos-arm64.zip.sha256
-```
+<details>
+<summary>Install from GitHub Releases without Homebrew</summary>
+
+Download the signed, notarized archive and its matching `.sha256` file from the [latest release](https://github.com/everettjf/ipatool-rs/releases/latest). Run the matching check in the download directory before extracting.
+
+| Component | Verify the download | After extraction |
+| --- | --- | --- |
+| Desktop ZIP | `shasum -a 256 -c ipatool-rs-*-gui-macos-arm64.zip.sha256` | Move `IPATOOL-RS.app` to Applications. |
+| CLI tarball | `shasum -a 256 -c ipatool-rs-*-macos-arm64.tar.gz.sha256` | Put `ipatool-rs` in a directory on your `PATH`. |
 
 </details>
 
 ## Quick start
 
-All usage examples assume that the installed `ipatool-rs` command is on your `PATH`.
-
-### Search without an account
+### Search without signing in
 
 ```sh
 ipatool-rs search ScriptWidget --platform macos --country US --limit 5
@@ -104,196 +69,86 @@ ipatool-rs lookup --app-id 1555600758 --platform macos --country US
 ipatool-rs latest-version-id --app-id 1555600758 --platform macos --country US
 ```
 
-Public queries default to the US storefront. Use `--country` to select another storefront and `--format json` for machine-readable output. Catalog requests support iPhone, iPad, Apple TV, Apple Watch, macOS, and visionOS offers.
+The first command returns matching apps. Use the numeric ID from a result to look up that app or get its latest external version ID. Add `--format json` for scripts.
 
-### Sign in and download an owned application
+- **Storefront** — Public CLI queries default to the US. Changing `--country` lets you browse another region. Downloads still use your account’s storefront.
+- **Platform** — `--platform` selects the App Store offer. Use `macos` for the Mac version or `iphone` for the iPhone version. The desktop starts with iPhone selected in both **Explore** and **Library**.
+
+### Download an app you own
+
+In the desktop app, sign in and open **Library** to choose a purchase and version. Check the target platform in the download dialog before starting the transfer.
+
+For the CLI, enter your Apple ID password and any verification code at the prompts.
 
 ```sh
 ipatool-rs auth login
 ipatool-rs auth info
 ipatool-rs list-purchases --platform macos --max-results 2
+```
+
+If your account owns ScriptWidget for Mac, download it with the same app ID used above.
+
+```sh
 ipatool-rs download --app-id 1555600758 --platform macos --output ./ScriptWidget.pkg
 ```
 
-Enter the Apple ID password and any verification code at the interactive prompts. `purchase` obtains a license for a free application; `download` requires the appropriate account entitlement.
+**Why did I get a PKG?** Native Mac apps such as ScriptWidget download as PKGs. Compatible iPhone and iPad apps offered on Apple Silicon can download as IPAs. The Store offer determines the package format. Your account needs a license for that offer. Use `purchase` to obtain a free app license.
 
-Native Mac applications such as ScriptWidget download as PKGs. A compatible iPhone or iPad application offered on Apple Silicon Mac can return an IPA instead. Use `--platform iphone` to request an iPhone offer when the account is entitled to it. Package format follows the selected Store offer.
+## FairPlay
 
-### Export FairPlay authorization and decrypt offline
+To decrypt an IPA offline, you need matching FairPlay authorization. Sign in to the **Mac App Store** with the account that obtained the IPA. The Mac must already have current-format authorization for that account.
 
-Sign in to the Mac App Store on Apple Silicon with the account that obtained
-the IPAs. In **Decrypt IPA**, choose **Export
-authorization**. Export needs existing current-format authorization on that Mac.
-You can prepare before choosing or downloading an IPA. Protected databases use
-the signed desktop app's existing read-only helper and macOS administrator
-approval. The GUI stays unprivileged. When export finishes, choose an IPA and
-decrypt it on the same page. Progress and results appear there.
+1. Open **Decrypt IPA → Export authorization** in the signed desktop app. You can export before choosing an IPA.
+2. If macOS protects the databases, approve the read-only helper when prompted. The desktop app itself runs without elevated privileges.
+3. Choose an IPA on the same page and select **Decrypt IPA**. The app preserves the original file. You can reuse the saved authorization for other matching IPAs.
 
-From the CLI, use the following commands when the databases are already readable.
-If macOS protects them, export in the signed desktop app and use **Show
-authorization file** under Advanced options to locate the export.
+When the databases are already readable, you can export from the CLI. If you exported in the desktop app, skip the first command.
 
 ```sh
 ipatool-rs fairplay-export-auth
 ipatool-rs fairplay-decrypt --input App.ipa
 ```
 
-To use a copied export, give its path to `fairplay-decrypt --auth FILE`, or open
-**Decrypt IPA → Advanced options** in the desktop app and choose
-**Import authorization** after selecting the file. `download
---fairplay-decrypt` uses the same saved authorization by default and accepts
-`--fairplay-auth FILE`. The export is private account data in the ipatool-rs
-format. Keep it in a directory with mode 0700 and a file with mode 0600.
+**Keep `.fpauth` files private.** They contain account data. Use mode `0700` for the containing directory and `0600` for the file. Remove collection access in the app before uninstalling it.
 
-Decryption checks the active license for every encrypted executable, extension
-and framework. The desktop can queue it after a download, or you can choose an
-existing IPA. The original IPA is preserved. Reports mark plaintext verified
-only when all encrypted images pass complete pre-encryption page-hash checks.
-Present, malformed or mismatching tables reject output. Embedded hashes alone
-cannot establish Apple CMS signature trust. The new authorization flow has
-synthetic verification. Live export and real IPA decryption with the new file
-remain to be tested. Offline processing uses macOS private-file
-permissions. See the [FairPlay guide](docs/GUI_FAIRPLAY.md).
+<details>
+<summary>Use an existing export or decrypt after downloading</summary>
+
+In **Decrypt IPA → Advanced options**, choose **Show authorization file** to locate an export or **Import authorization** to use a copy. The CLI accepts an explicit path.
+
+```sh
+ipatool-rs fairplay-decrypt --input App.ipa --auth /path/to/authorization.fpauth
+```
+
+Add `--fairplay-decrypt` to a `download` command to use the saved authorization automatically. Use `--fairplay-auth FILE` to select another export.
+
+The report marks plaintext as verified only when all encrypted images pass complete pre-encryption page-hash checks. These checks alone cannot establish Apple CMS signature trust. See the [FairPlay guide](docs/GUI_FAIRPLAY.md) for diagnostics and advanced recovery.
+
+</details>
 
 ## Commands
 
 | Task | Commands |
 | --- | --- |
-| Search and inspect public catalog entries | `search`, `lookup`, `latest-version-id` |
-| Manage saved account credentials | `auth login`, `auth info`, `auth revoke` |
-| Obtain a free-app license | `purchase` |
-| Query purchases and versions | `list-purchases`, `list-versions`, `get-version-metadata` |
-| Download an application package | `download` |
-| Start the MCP server | `mcp` |
-| Inspect and process FairPlay data | `fairplay-export-auth`, `fairplay-decrypt`, `fairplay-doctor`, `fairplay-enroll` |
-| Generate shell completions | `completion` |
+| Browse the public catalog | `search`, `lookup`, `latest-version-id` |
+| Manage saved credentials | `auth login`, `auth info`, `auth revoke` |
+| Obtain a free app license | `purchase` |
+| Browse purchases and versions | `list-purchases`, `list-versions`, `get-version-metadata` |
+| Download a package | `download` |
+| Export authorization, decrypt or diagnose an IPA | `fairplay-export-auth`, `fairplay-decrypt`, `fairplay-doctor`, `fairplay-enroll` |
+| Start the MCP server or generate shell completions | `mcp`, `completion` |
 
-Use `ipatool-rs --help` or a command's `--help` for its available options.
-
-## Architecture
-
-![ipatool-rs architecture: desktop, CLI and MCP share Rust workflows backed by platform services, Apple endpoints and selected guest execution.](docs/images/architecture.png)
-
-The CLI, MCP server, and optional GPUI desktop share Rust application modules. Public catalog queries use the catalog client directly and do not need a saved account or Apple guest execution.
-
-Selected Store and SAP signing paths load pinned Apple framework images and execute ARM64 guest code through Unicorn. Rust supplies the image loaders, execution control, and host-call models. The program does not launch a separate Go, Python, or Swift executable; it still depends on the corresponding Apple guest code and the Unicorn runtime for these paths.
-
-Offline FairPlay decryption uses native current-format SIDB recovery ported from
-pinned UnfairPlay. It authenticates the exported databases, then derives and
-checks a key for each active IPA license in memory. SUPF variants 3/5 and signed
-SUPP variants 1/4 use deterministic class selection, consistent paired tables
-and available legacy code-signature bindings. The sample-based model workflow
-remains in Advanced options. The explicit `fairplay-enroll recover --engine
-legacy` research path uses exact-build `fairplayd` startup profiles.
-
-The editable diagram is available as [SVG](docs/images/architecture.svg). Implementation and parity evidence are recorded in [PORTING.md](docs/PORTING.md).
-
-## Desktop app (GPUI)
-
-![Native dark desktop: public iOS search, region selection and application details.](docs/screenshots/release-desktop.png)
-
-Actual public-catalog capture; no account credentials or private packages are shown.
-
-Install the signed and notarized Apple Silicon app with the [Homebrew cask](#desktop-on-apple-silicon-macos), or build the optional desktop from source:
-
-```sh
-cargo run --locked --features gui --bin ipatool-gui
-```
-
-The desktop is titled **🦀IPATOOL-RS 🦀** and uses a macOS-inspired graphite dark
-palette: neutral gray surfaces, a brighter sidebar and dialogs, gray selections,
-and blue primary actions and focus rings. It has a full-height workspace.
-Account, settings and sidebar controls sit at the bottom
-of the aligned navigation. The account control shows only signed-in status and
-the account region, including its tooltip. Narrow or collapsed windows use a
-compact icon rail. It supports public search,
-lookup by App ID or bundle identifier, six download targets, and a region dropdown
-searchable by English name or two-letter code. Every launch starts Explore and
-Library with **iOS (iPhone)**, including when an older preference saved another
-platform. Other targets remain selectable during the session. Submit the search field
-with Enter or Search. Subsequent platform or region changes refresh results
-automatically and clear the previous selection while loading. Select a result to
-inspect metadata or copy identifiers, JSON, and CLI commands. Queries run in the
-background and report loading, empty, and error states.
-
-[Version 0.3.6](https://github.com/everettjf/ipatool-rs/releases/tag/v0.3.6)
-ships the desktop workflows introduced in v0.3.4. The sign-in form prepares
-Apple resources when it opens,
-reports verified resource counts during preparation and shows separate Apple
-authentication and verification states. The signed-in account control and
-verification dialog keep names and email addresses out of status displays.
-
-[Version 0.3.3](https://github.com/everettjf/ipatool-rs/releases/tag/v0.3.3)
-brings one-page offline IPA decryption to the Apple Silicon desktop. Export
-existing FairPlay authorization, select an IPA, and decrypt on the same page.
-The workflow passed a controlled test with real authorization and existing IPAs.
-
-Version 0.3.1 refreshes public support links, the contact email and project copyright to AtomSprout. Platform and live-validation limitations below remain applicable.
-
-Version 0.3.0 adds a signed, notarized Apple Silicon desktop ZIP and Homebrew
-cask alongside the CLI tarball and formula. This is an experimental release,
-with real controlled macOS account, download and FairPlay setup/reuse acceptance.
-GPUI requires a graphical desktop and graphics support; macOS builds need Xcode
-with the Metal compiler tools. See the pinned [GPUI crate](https://docs.rs/crate/gpui/0.2.2)
-for platform dependencies.
-
-The desktop also exposes login/verification and file-store unlock,
-purchase history, version selection, background downloads, and FairPlay
-inspection/collection/recovery/model decryption through shared Rust application
-workflows. Browsing does not open credential storage. Account access starts only
-through an explicit account/download action; downloads check the account's
-storefront and entitlement. The download dialog allows changing the target
-platform and explains when the browsing region differs from the account region.
-Signing in or loading a saved account defaults browsing to that account's region,
-including when its identity or storefront changes. You can still select another
-region; the catalog and download sheet then warn that some applications may be
-unavailable to download. The catalog offers a return-to-account-region action.
-Same-account reauthentication preserves a manual browsing override.
-Browsing another region does not change the Apple account's storefront. A catalog
-miss during download preflight reports the account region before any package
-transfer starts. Task history contains request metadata and artifact
-paths, without credentials or signed download URLs. Interrupted tasks require
-explicit review and retry. See [current evidence and remaining gates](docs/PORTING.md#shared-cli--gpui-implementation-in-progress-2026-10-28).
-
-For a locally signed Apple Silicon application bundle, use
-`scripts/build-gui-macos.sh` (or `--debug`). The generated `.app` is ad hoc signed,
-not notarized or published by default. An explicitly Developer ID signed preview
-has passed notarization and controlled macOS account/FairPlay acceptance. Public
-desktop packages use Developer ID signing and stapled notarization tickets; the
-remaining account/platform gates stay open.
-Building without `--features gui` keeps the CLI-only build;
-plain `cargo run` still selects `ipatool`.
-
-[Native screenshots](docs/screenshots/README.md) include public browsing and
-separately labeled synthetic account/task walkthroughs. The optional
-[fixture preview](docs/GUI_FIXTURE_PREVIEW.md) supports repeatable interaction
-testing without an Apple account; its simulated results are not live validation.
+Run `ipatool-rs --help` for the full list or `ipatool-rs download --help` for options specific to a command.
 
 ## Credentials and local state
 
-| Host | Default credential store |
-| --- | --- |
-| macOS | Apple Keychain; interactive commands may request authorization. |
+The CLI uses macOS Keychain by default. To use encrypted file storage, run `ipatool-rs --file-keychain auth login` and enter a separate passphrase when prompted. Use the same storage option for subsequent account commands.
 
-Use `--file-keychain` to select encrypted file storage explicitly:
-
-```sh
-ipatool-rs --file-keychain auth login
-```
-
-The file store prompts for a separate passphrase. `IPATOOL_STATE_DIR` can select an absolute private directory for isolated account state and cookies. Keep credentials, cookies, downloaded packages, and private captures outside the repository.
-
-`--non-interactive` disables terminal prompts and Keychain authorization dialogs. A command that needs approval or missing credentials returns an error so an unattended client can handle it.
+Set `IPATOOL_STATE_DIR` to an absolute private directory to isolate account state and cookies. Keep credentials, cookies, downloaded packages and private captures outside the repository.
 
 ## MCP
 
-Start the stdio server with:
-
-```sh
-ipatool-rs mcp --non-interactive
-```
-
-A typical client configuration is:
+To start the server over standard input and output, run `ipatool-rs mcp --non-interactive`. To let an MCP client launch it, add this configuration.
 
 ```json
 {
@@ -306,28 +161,29 @@ A typical client configuration is:
 }
 ```
 
-Use an absolute executable path if the client does not inherit your shell's `PATH`.
+Use the absolute executable path if the client cannot find `ipatool-rs` on its `PATH`.
 
-Available tools: `search_apps`, `list_purchases`, `list_app_versions`, `get_version_metadata`, `purchase_app`, and `download_app`. Public search does not require an account; authenticated tools use saved account state.
+- **Public** — `search_apps`
+- **Saved account required** — `list_purchases`, `list_app_versions`, `get_version_metadata`, `purchase_app`, `download_app`
 
-<details>
-<summary>Encrypted file storage with MCP</summary>
-
-MCP uses standard input for its protocol, so it cannot prompt for the file-store passphrase. Supply `--keychain-passphrase-file /absolute/private/path` with the MCP command. Restrict the file to its owner with mode `0600`. Remove the file after use and keep both Apple ID passwords and file-store passphrases out of process arguments and client configuration files.
-
-</details>
+Non-interactive mode disables terminal prompts and Keychain approval dialogs. Sign in before using account tools. For encrypted file storage, pass `--keychain-passphrase-file /absolute/private/path` in the server arguments. Restrict the file to mode `0600` and remove it after use. Keep passwords and passphrases out of arguments and client configuration.
 
 ## Known limitations
 
-- macOS still needs a real 2FA challenge, successful expired-token recovery, and complete interactive default-Keychain login and revoke checks. Some authenticated MCP paths also remain unverified.
-- On the controlled Apple Silicon host, the signed desktop exported authorization without an installed app or sample IPA. The same export decrypted two existing IPAs after helper access was removed. Broader enrollment formats and legacy private-data parity remain open.
-- Automatic generation of a new FairPlay startup profile during collection is not implemented in the release.
+A controlled Apple Silicon test covered account access, downloads and a real authorization export. After helper access was removed, the desktop and CLI used the same export to decrypt two existing IPAs. Both outputs passed the available plaintext page-hash and ZIP integrity checks.
 
-See [TODO.md](docs/TODO.md) for actionable remaining work and [PORTING.md](docs/PORTING.md) for the evidence behind each status. The release version does not imply full parity with the reference projects.
+Real two-factor challenges, expired-session recovery, the full interactive Keychain login and revoke flow, and some authenticated MCP operations still need verification. FairPlay coverage depends on the authorization format and macOS build. See the [test evidence](docs/PORTING.md) and [remaining work](docs/TODO.md).
 
 ## Development
 
-Use the stable Rust toolchain with `rustfmt` and `clippy`. Run the repository checks before submitting Rust changes:
+Use stable Rust with `rustfmt` and `clippy`. Desktop builds also require Xcode and the Metal compiler tools.
+
+```sh
+scripts/build-macos.sh --arm64
+target/release/ipatool-macos-arm64 --version
+```
+
+For the desktop, run `cargo run --locked --features gui --bin ipatool-gui` or build a local app bundle with `scripts/build-gui-macos.sh`. Local builds use ad hoc signing by default. See [release packaging](docs/RELEASING.md) for signing and notarization.
 
 ```sh
 cargo fmt --check
@@ -335,36 +191,18 @@ cargo test --all-targets --quiet
 cargo clippy --all-targets -- -D warnings
 ```
 
-Some checks require cached Apple framework images or explicitly supplied private data. See the [porting record](docs/PORTING.md) for their prerequisites.
+Some tests require cached Apple framework images or private fixtures. The [desktop fixture preview](docs/GUI_FIXTURE_PREVIEW.md) lets you exercise the interface without an Apple account.
 
-### Build for Apple Silicon macOS
+### Architecture
 
-```sh
-scripts/build-macos.sh --arm64
-```
+The CLI, MCP server and GPUI desktop share Rust workflows. Public searches use the catalog client directly. Selected Store and SAP operations execute pinned Apple framework code through Unicorn. Rust manages the guest runtime without a separate Swift executable.
 
-The script writes an ad hoc signed `target/release/ipatool-macos-arm64`. To install a local development build under the usual command name:
+![Shared Rust workflows, Apple services and guest execution](docs/images/architecture.png)
 
-```sh
-mkdir -p "$HOME/.local/bin"
-install -m 755 target/release/ipatool-macos-arm64 "$HOME/.local/bin/ipatool-rs"
-export PATH="$HOME/.local/bin:$PATH"
-ipatool-rs --version
-```
-
-Add the `PATH` setting to your shell configuration if needed. This development signature is ad hoc; signed and notarized release packaging follows [RELEASING.md](docs/RELEASING.md).
-
-## Documentation
-
-| Document | Contents |
-| --- | --- |
-| [PORTING.md](docs/PORTING.md) | Reference parity, implementation notes, and verification evidence. |
-| [TODO.md](docs/TODO.md) | Remaining validation and implementation work. |
-| [RELEASING.md](docs/RELEASING.md) | Packaging, signing, notarization, CI releases, and Homebrew updates. |
-| [STARTUP_PROFILE_EXPORT.md](docs/STARTUP_PROFILE_EXPORT.md) | Design for the unfinished startup-profile export feature. |
-
-[Project website](https://asp.run/ipatool-rs/) · [Releases](https://github.com/everettjf/ipatool-rs/releases) · [Issues](https://github.com/everettjf/ipatool-rs/issues)
+[Editable diagram](docs/images/architecture.svg) · [Desktop screenshots](docs/screenshots/README.md) · [Implementation notes](docs/PORTING.md)
 
 ## License and attribution
 
-The project is distributed under the [MIT License](LICENSE), matching [ipatool](https://github.com/majd/ipatool) and [UnfairPlay](https://github.com/DrWhax/unfairplay). The adapted DarkPhoenix recovery component retains its Apache-2.0 license and attribution; see [NOTICE](NOTICE) and [LICENSE-DARKPHOENIX.txt](licenses/LICENSE-DARKPHOENIX.txt).
+Released under the [MIT License](LICENSE). Thanks to the authors and contributors of [ipatool](https://github.com/majd/ipatool), [UnfairPlay](https://github.com/DrWhax/unfairplay) and the combined Go reference project `ipatool-fairplay`. The adapted DarkPhoenix recovery component retains its [Apache 2.0 license](licenses/LICENSE-DARKPHOENIX.txt) and [attribution](NOTICE).
+
+[Website](https://asp.run/ipatool-rs/) · [Releases](https://github.com/everettjf/ipatool-rs/releases) · [Issues](https://github.com/everettjf/ipatool-rs/issues)
