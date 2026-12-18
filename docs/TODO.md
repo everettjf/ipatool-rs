@@ -94,7 +94,6 @@ parity.
 - [x] Add direct export/import of current-format authorization and resolve each target IPA's licenses offline. Synthetic tests cover export without sample files, private storage, two independent licenses, and unmatched-license rejection.
 - [x] On a controlled Apple Silicon Mac, export through the signed app without selecting an app or sample IPA, and decrypt an existing matching IPA after revoking helper access. The same export also decrypted a second existing IPA through the ARM64 CLI.
 - [ ] Validate offline decryption with a copied real authorization on Linux x86_64.
-- [ ] Implement the opt-in FairPlay startup candidate export described in [STARTUP_PROFILE_EXPORT.md](STARTUP_PROFILE_EXPORT.md), tracked in [issue #2](https://github.com/everettjf/ipatool-rs/issues/2) and [draft PR #6](https://github.com/everettjf/ipatool-rs/pull/6). `collect` currently has only application and private state files, which cannot reconstruct a new startup overlay. Validate a new profile before placing it in `assets/fairplay-startup`; then validate the new build's request entry and recovery model. Copying the two embedded profiles into a release archive does not satisfy this gate.
 - [ ] If matched 26B118 private data becomes available, compare its oracle/model results with the Go reference. Public synthetic vectors already matched; they do not establish private-data parity.
 - [ ] Determine whether the remaining live Store workflows reach the Swift preawaited continuation flag rejected by the current Go and Rust guests; implement and verify immediate suspension only if one does.
 - [ ] Investigate Air Sketch Free's repeated HTTP 403 download-product responses after a successful free purchase, and ScriptWidget's intermittent 403 responses if they recur. Earlier successful TouchLink and PhonePad downloads show the 403 was not a universal account failure at that time; its cause remains unproven.
@@ -117,3 +116,9 @@ Do not commit credentials, cookies, downloaded packages, private captures, or en
 - [ ] Resume macOS x86_64 release and runtime verification.
 - [ ] Resume Linux ARM64 and Windows ARM64 releases only if their platform scope is requested again.
 - [ ] Inspect real IPA and PKG outputs for the remaining platform offers, beyond the TouchLink Mac IPA and Mac PKGs already checked.
+
+## Not planned
+
+- Opt-in FairPlay startup candidate export during collection. Issue #2 was closed
+  as not planned, and draft PR #6 was closed without merging.
+  [Issue #2](https://github.com/everettjf/ipatool-rs/issues/2) · [PR #6](https://github.com/everettjf/ipatool-rs/pull/6) · [Export design](STARTUP_PROFILE_EXPORT.md)
