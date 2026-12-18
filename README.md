@@ -4,7 +4,7 @@ A native dark desktop and CLI for App Store search, account access, IPA / PKG do
 
 [![Release](https://img.shields.io/badge/releases-download-178c82?style=flat-square)](https://github.com/everettjf/ipatool-rs/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-487bc4?style=flat-square)](LICENSE)
-[![Platforms](https://img.shields.io/badge/platforms-macOS%20arm64%20%7C%20Linux%20x86__64%20%7C%20Windows%20x86__64-7356a8?style=flat-square)](#platforms)
+[![Platforms](https://img.shields.io/badge/platforms-macOS%20arm64-7356a8?style=flat-square)](#platforms)
 
 Built on the work of [ipatool](https://github.com/majd/ipatool), [UnfairPlay](https://github.com/DrWhax/unfairplay), and their contributors. The combined Go project `ipatool-fairplay` is the direct reference for this port. Thank you to the original authors and maintainers.
 
@@ -30,10 +30,8 @@ The following release targets are available:
 | Operating system | Architecture | Distribution | Current scope |
 | --- | --- | --- | --- |
 | macOS | Apple Silicon / arm64 | Homebrew formula (CLI), cask (GUI), `.tar.gz` / `.zip` | Developer ID signed and notarized CLI and desktop; controlled account, download and FairPlay setup/reuse checked. |
-| Linux | x86_64 | `.tar.gz` | Experimental; native CI and public catalog checks pass. Real account and package flows remain unverified. |
-| Windows | x86_64 | `.zip` | Experimental; native CI and public catalog checks pass. Real account and package flows remain unverified. |
 
-macOS x86_64, Linux ARM64, Windows ARM64, and iOS runtime releases are deferred. The platforms accepted by `--platform` select an App Store offer; they do not expand the host operating systems supported by this release.
+Releases are available only for macOS on Apple Silicon. The platforms accepted by `--platform` select an App Store offer; they do not expand the host operating systems supported by this release.
 
 ## Install
 
@@ -72,10 +70,8 @@ Download the matching archive and its companion `.sha256` file from [GitHub Rele
 | --- | --- |
 | macOS arm64 desktop | [Latest release](https://github.com/everettjf/ipatool-rs/releases/latest) — choose `*-gui-macos-arm64.zip`, then move `IPATOOL-RS.app` to Applications |
 | macOS arm64 CLI | [Latest release](https://github.com/everettjf/ipatool-rs/releases/latest) — choose `*-macos-arm64.tar.gz` |
-| Linux x86_64 | [Latest release](https://github.com/everettjf/ipatool-rs/releases/latest) — choose `*-linux-x86_64.tar.gz` |
-| Windows x86_64 | [Latest release](https://github.com/everettjf/ipatool-rs/releases/latest) — choose `*-windows-x86_64.zip` |
 
-For CLI archives, verify the checksum, extract the archive, and put the directory containing `ipatool-rs` on your `PATH`. On Windows, the executable is `ipatool-rs.exe`. The installed command is **`ipatool-rs`** and can coexist with the original `ipatool`.
+For CLI archives, verify the checksum, extract the archive, and put the directory containing `ipatool-rs` on your `PATH`. The installed command is **`ipatool-rs`** and can coexist with the original `ipatool`.
 
 <details>
 <summary>Checksum verification</summary>
@@ -92,18 +88,6 @@ For the macOS desktop ZIP:
 
 ```sh
 shasum -a 256 -c ipatool-rs-*-gui-macos-arm64.zip.sha256
-```
-
-Linux:
-
-```sh
-sha256sum -c ipatool-rs-*-linux-x86_64.tar.gz.sha256
-```
-
-Windows PowerShell: compare the resulting hash with the companion `.sha256` file.
-
-```powershell
-Get-FileHash .\ipatool-rs-*-windows-x86_64.zip -Algorithm SHA256
 ```
 
 </details>
@@ -168,7 +152,7 @@ only when all encrypted images pass complete pre-encryption page-hash checks.
 Present, malformed or mismatching tables reject output. Embedded hashes alone
 cannot establish Apple CMS signature trust. The new authorization flow has
 synthetic verification. Live export and real IPA decryption with the new file
-remain to be tested. Offline processing uses macOS or Linux private-file
+remain to be tested. Offline processing uses macOS private-file
 permissions. See the [FairPlay guide](docs/GUI_FAIRPLAY.md).
 
 ## Commands
@@ -247,13 +231,8 @@ The workflow passed a controlled test with real authorization and existing IPAs.
 Version 0.3.1 refreshes public support links, the contact email and project copyright to AtomSprout. Platform and live-validation limitations below remain applicable.
 
 Version 0.3.0 adds a signed, notarized Apple Silicon desktop ZIP and Homebrew
-cask alongside the existing CLI distributions. This is an experimental release,
+cask alongside the CLI tarball and formula. This is an experimental release,
 with real controlled macOS account, download and FairPlay setup/reuse acceptance.
-The Windows GNU x86_64 GUI
-cross-build links successfully on macOS. Native CI also passes GUI builds,
-controller fixtures and Clippy on Linux x86_64 and Windows MSVC x86_64.
-Interactive Linux/Windows desktop and account checks remain open; CLI release
-status is unchanged.
 GPUI requires a graphical desktop and graphics support; macOS builds need Xcode
 with the Metal compiler tools. See the pinned [GPUI crate](https://docs.rs/crate/gpui/0.2.2)
 for platform dependencies.
@@ -295,8 +274,6 @@ testing without an Apple account; its simulated results are not live validation.
 | Host | Default credential store |
 | --- | --- |
 | macOS | Apple Keychain; interactive commands may request authorization. |
-| Linux | Secret Service when available, with encrypted file storage as a fallback. |
-| Windows | Encrypted file storage. |
 
 Use `--file-keychain` to select encrypted file storage explicitly:
 
@@ -336,15 +313,14 @@ Available tools: `search_apps`, `list_purchases`, `list_app_versions`, `get_vers
 <details>
 <summary>Encrypted file storage with MCP</summary>
 
-MCP uses standard input for its protocol, so it cannot prompt for the file-store passphrase. Supply `--keychain-passphrase-file /absolute/private/path` with the MCP command. On macOS and Linux, restrict the file to its owner with mode `0600`. Remove the file after use and keep both Apple ID passwords and file-store passphrases out of process arguments and client configuration files.
+MCP uses standard input for its protocol, so it cannot prompt for the file-store passphrase. Supply `--keychain-passphrase-file /absolute/private/path` with the MCP command. Restrict the file to its owner with mode `0600`. Remove the file after use and keep both Apple ID passwords and file-store passphrases out of process arguments and client configuration files.
 
 </details>
 
 ## Known limitations
 
-- Linux and Windows real-account login, credential-store migration, and package workflows have not been validated end to end.
 - macOS still needs a real 2FA challenge, successful expired-token recovery, and complete interactive default-Keychain login and revoke checks. Some authenticated MCP paths also remain unverified.
-- On the controlled Apple Silicon host, the signed desktop exported authorization without an installed app or sample IPA. The same export decrypted two existing IPAs after helper access was removed. Broader enrollment formats, portable private flows, and legacy private-data parity remain open.
+- On the controlled Apple Silicon host, the signed desktop exported authorization without an installed app or sample IPA. The same export decrypted two existing IPAs after helper access was removed. Broader enrollment formats and legacy private-data parity remain open.
 - Automatic generation of a new FairPlay startup profile during collection is not implemented in the release.
 
 See [TODO.md](docs/TODO.md) for actionable remaining work and [PORTING.md](docs/PORTING.md) for the evidence behind each status. The release version does not imply full parity with the reference projects.
@@ -377,14 +353,6 @@ ipatool-rs --version
 ```
 
 Add the `PATH` setting to your shell configuration if needed. This development signature is ad hoc; signed and notarized release packaging follows [RELEASING.md](docs/RELEASING.md).
-
-### Native Linux and Windows builds
-
-```sh
-cargo build --release --locked
-```
-
-Cargo's internal binary name is `ipatool` (`ipatool.exe` on Windows). Release packaging installs it as `ipatool-rs` (`ipatool-rs.exe`). Use the installed name for the usage examples above.
 
 ## Documentation
 

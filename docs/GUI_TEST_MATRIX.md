@@ -167,9 +167,8 @@ GUI, never in a command, screenshot, PR, or test report.
 
 Report only the affected step, non-secret error title and observed outcome.
 Keep credentials, downloaded account packages, captures, models and detailed
-private reports outside Git and public issue/PR attachments. Native Linux and
-Windows desktop interaction and screen-reader support remain distinct platform
-gates; they are not established by the macOS walkthrough above.
+private reports outside Git and public issue/PR attachments. Screen-reader
+support requires separate validation.
 
 ## Guided FairPlay follow-up
 
@@ -230,9 +229,8 @@ The authorized real preparation and independent download/reuse gates passed on
 2026-11-03; see the acceptance record above. Explicit import also passed in the
 signed v0.3.0 production bundle: the real sample passed complete available page
 hashes, the private model matched its source bytes, and temporary staging was
-removed without enabling collection access. Windows managed private storage
-awaits ACL support; Linux/Windows live
-interaction and broader account/enrollment gates remain open. Synthetic suites
+removed without enabling collection access. Broader account and enrollment
+gates remain open. Synthetic suites
 and screenshots alone do not establish those gates.
 
 ## iOS startup default

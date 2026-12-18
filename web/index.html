@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#050a06">
-    <meta name="description" content="ipatool-rs provides an experimental native macOS desktop, CLI, and offline FairPlay authorization and IPA decryption workflows in Rust, with Linux and Windows CLI builds.">
+    <meta name="description" content="ipatool-rs provides an experimental native macOS desktop, CLI, and offline FairPlay authorization and IPA decryption workflows in Rust.">
     <title>ipatool-rs — App Store and FairPlay tools in Rust</title>
     <link rel="icon" href="./favicon.svg" type="image/svg+xml">
     <link rel="stylesheet" href="./styles.css">
@@ -26,7 +26,7 @@
     <main id="main">
       <section class="hero shell" id="top" aria-labelledby="hero-title">
         <div class="hero-copy">
-          <p class="eyebrow"><span class="status-light" aria-hidden="true"></span> MACOS ARM64 · LINUX X86_64 · WINDOWS X86_64</p>
+          <p class="eyebrow"><span class="status-light" aria-hidden="true"></span> MACOS ARM64</p>
           <h1 id="hero-title">App Store tools.<br><span>Desktop. CLI. Rust.</span></h1>
           <p class="intro">Browse the App Store, download entitled IPA or Mac PKG packages, and decrypt matching IPAs offline. The native macOS desktop and CLI share the same Rust workflows.</p>
           <div class="hero-actions">
@@ -73,8 +73,6 @@
         <div class="section-heading"><p class="eyebrow">02 / INSTALL</p><h2 id="start-title">Choose the desktop, CLI, or both.</h2><p>The installed command is <code>ipatool-rs</code>, so it can coexist with the original <code>ipatool</code>.</p></div>
         <div class="platform-grid">
           <article class="platform"><h3>macOS</h3><span class="platform-arch">Apple Silicon / arm64</span><p>Developer ID signed and notarized desktop ZIP and CLI tarball.</p><a href="https://github.com/everettjf/ipatool-rs/releases/latest">Download ↗</a></article>
-          <article class="platform"><h3>Linux</h3><span class="platform-arch">x86_64 · experimental</span><p>Native CI and public catalog checks pass. Live account and package workflows remain unverified.</p><a href="https://github.com/everettjf/ipatool-rs/releases/latest">Download ↗</a></article>
-          <article class="platform"><h3>Windows</h3><span class="platform-arch">x86_64 · experimental</span><p>Native CI and public catalog checks pass. Live account and package workflows remain unverified.</p><a href="https://github.com/everettjf/ipatool-rs/releases/latest">Download ↗</a></article>
         </div>
         <div class="install-row">
           <div class="command-block"><div class="command-label">HOMEBREW <span>Apple Silicon macOS</span></div><pre><code>brew tap everettjf/tap
@@ -85,7 +83,7 @@ brew install --cask everettjf/tap/ipatool-rs-gui
 # CLI (optional)
 brew install everettjf/tap/ipatool-rs
 ipatool-rs --version</code></pre></div>
-          <div class="install-notes"><p>Open <strong>IPATOOL-RS</strong> from Applications after installing the cask. Requires macOS 12 or later; protected FairPlay setup requires macOS 13 or later. Upgrade with <code>brew upgrade --cask everettjf/tap/ipatool-rs-gui</code> or <code>brew upgrade everettjf/tap/ipatool-rs</code>.</p><p>For manual installation, choose the desktop ZIP or a CLI archive from the <a href="https://github.com/everettjf/ipatool-rs/releases/latest">latest GitHub release</a> and verify the companion <code>.sha256</code> file. Move the extracted <code>IPATOOL-RS.app</code> to Applications, or add the CLI executable directory to your <code>PATH</code>. Windows uses <code>ipatool-rs.exe</code>.</p><p>macOS x86_64, Linux ARM64, Windows ARM64, and iOS runtime releases are deferred.</p></div>
+          <div class="install-notes"><p>Open <strong>IPATOOL-RS</strong> from Applications after installing the cask. Requires macOS 12 or later; protected FairPlay setup requires macOS 13 or later. Upgrade with <code>brew upgrade --cask everettjf/tap/ipatool-rs-gui</code> or <code>brew upgrade everettjf/tap/ipatool-rs</code>.</p><p>For manual installation, choose the desktop ZIP or a CLI archive from the <a href="https://github.com/everettjf/ipatool-rs/releases/latest">latest GitHub release</a> and verify the companion <code>.sha256</code> file. Move the extracted <code>IPATOOL-RS.app</code> to Applications, or add the CLI executable directory to your <code>PATH</code>.</p></div>
         </div>
       </section>
 
@@ -100,7 +98,7 @@ ipatool-rs auth info
 ipatool-rs list-purchases --platform macos --max-results 2
 ipatool-rs download --app-id 1555600758 --platform macos --output ./ScriptWidget.pkg</code></pre></div>
         </div>
-        <div class="usage-notes"><p>Enter your Apple ID password and verification code at the interactive prompts. <code>purchase</code> obtains a free-app license; downloads require the appropriate account entitlement.</p><p>Native Mac apps such as ScriptWidget download as PKGs. Compatible iPhone or iPad offers can return IPAs; use <code>--platform iphone</code> for an entitled iPhone offer. This flag selects the Store offer, not the host operating system.</p><p>Use <code>--format json</code> for machine-readable output and <code>ipatool-rs --help</code> for all commands. Credentials use macOS Keychain, Linux Secret Service with an encrypted file fallback, or encrypted file storage on Windows. <code>--file-keychain</code> selects the file store explicitly.</p></div>
+        <div class="usage-notes"><p>Enter your Apple ID password and verification code at the interactive prompts. <code>purchase</code> obtains a free-app license; downloads require the appropriate account entitlement.</p><p>Native Mac apps such as ScriptWidget download as PKGs. Compatible iPhone or iPad offers can return IPAs; use <code>--platform iphone</code> for an entitled iPhone offer. This flag selects the Store offer, not the host operating system.</p><p>Use <code>--format json</code> for machine-readable output and <code>ipatool-rs --help</code> for all commands. Credentials use macOS Keychain by default. <code>--file-keychain</code> selects the file store explicitly.</p></div>
         <details><summary>MCP client configuration</summary><p>The executable must be on the client's PATH, or use its absolute path.</p><div class="command-block"><pre><code>{
   "mcpServers": {
     "ipatool-rs": {
@@ -118,7 +116,7 @@ ipatool-rs download --app-id 1555600758 --platform macos --output ./ScriptWidget
       </section>
 
       <section class="section shell status-section" id="status" aria-labelledby="status-title">
-        <div><p class="eyebrow">05 / CURRENT LIMITS</p><h2 id="status-title">Validation still in progress.</h2><ul class="limitations"><li>Linux and Windows live login, credential-store migration, and package workflows remain unverified.</li><li>macOS still needs real 2FA, expired-token recovery, and complete default-Keychain login and revoke checks. Some authenticated MCP paths also remain unverified.</li><li>On Apple Silicon macOS, the signed desktop exported FairPlay authorization and decrypted an existing IPA after helper access was removed. The CLI also decrypted an existing IPA using saved authorization. Both passed plaintext page-hash and archive integrity checks. Broader enrollment formats and portable reuse remain open.</li></ul></div>
+        <div><p class="eyebrow">05 / CURRENT LIMITS</p><h2 id="status-title">Validation still in progress.</h2><ul class="limitations"><li>macOS still needs real 2FA, expired-token recovery, and complete default-Keychain login and revoke checks. Some authenticated MCP paths also remain unverified.</li><li>On Apple Silicon macOS, the signed desktop exported FairPlay authorization and decrypted an existing IPA after helper access was removed. The CLI also decrypted an existing IPA using saved authorization. Both passed plaintext page-hash and archive integrity checks. Broader enrollment formats remain unverified.</li></ul></div>
         <div class="status-links"><a href="https://github.com/everettjf/ipatool-rs/blob/main/README.md">Full guide ↗</a><a href="https://github.com/everettjf/ipatool-rs/blob/main/docs/PORTING.md">Implementation &amp; evidence ↗</a><a href="https://github.com/everettjf/ipatool-rs/blob/main/docs/TODO.md">Remaining work ↗</a><a href="https://github.com/everettjf/ipatool-rs/issues">Report an issue ↗</a></div>
       </section>
     </main>

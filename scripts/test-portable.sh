@@ -7,11 +7,6 @@ if [[ -n "${2:-}" ]]; then
   feature_args+=(--features "$2")
 fi
 
-if [[ "$TARGET" == aarch64-pc-windows-msvc ]]; then
-  # The native Windows ARM64 test runner uses a smaller default worker stack.
-  export RUST_MIN_STACK=16777216
-fi
-
 # These tests require pinned Apple SAP images in the developer's private local
 # cache. The images are not distributable CI fixtures; run the complete suite
 # on a host with the checked cache when validating those guest paths.

@@ -25,9 +25,7 @@ protocol, platform, or FairPlay parity.
   wrap CLI commands, parse terminal output, or introduce a Swift runtime helper.
 - Preserve CLI flags, defaults, output contracts, and Go-compatible behavior.
   Preserve MCP schemas and non-interactive behavior when shared workflows move.
-- Deliver the complete desktop experience on macOS Apple Silicon first. Preserve
-  existing Linux x86_64 and Windows x86_64 CLI checks. GUI validation on those
-  hosts is a separate gate; other deferred targets remain deferred.
+- Deliver the desktop and CLI for macOS on Apple Silicon.
 - Include login, 2FA handling, credential unlock, account information and revoke,
   purchased applications, versions, free licenses, IPA/PKG downloads, task
   recovery, FairPlay diagnostics, collection, capture recovery, and model-based

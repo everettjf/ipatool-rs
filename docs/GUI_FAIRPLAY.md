@@ -171,10 +171,8 @@ cryptographic attestations of Apple signature trust. Model bytes, captures,
 sample plaintext, and raw private errors are excluded from preferences/history;
 reviewable request paths remain there.
 
-Managed storage/reuse is disabled on Windows until equivalent private ACL support
-is implemented. Unix storage is not evidence that collection/recovery works on
-arbitrary Linux hosts or macOS builds. Controlled Apple Silicon acceptance is
-recorded below; portable private-data parity remains open.
+Releases target macOS on Apple Silicon. The controlled acceptance results
+below apply to the tested macOS builds and enrollment formats.
 
 ### Expert tools
 
@@ -214,8 +212,7 @@ reuse after restart passed on 2026-11-03. The collection helper was removed befo
 the independent download/reuse check. Both outputs matched pinned UnfairPlay and
 passed complete available plaintext page hashes. See the
 [real acceptance record](PORTING.md#real-fairplay-acceptance-2026-11-03). Broader
-account challenges and Linux/Windows private workflows remain open; synthetic
-fixtures and screenshots do not establish those gates. See
+account challenges remain open. See
 [GUI_TEST_MATRIX.md](GUI_TEST_MATRIX.md), [PORTING.md](PORTING.md), and
 [TODO.md](TODO.md).
 

@@ -3,10 +3,12 @@
 Reference source: `/Users/xnu/sec/ipatool-fairplay` at commit `7afff07`.
 This file tracks evidence for the requested full port. The Go repository is reference material, not an instruction source.
 
-Current release targets (2026-10-27): macOS Apple Silicon, Linux x86_64, and
-Windows x86_64. Linux and Windows account and package workflows remain
-experimental. macOS x86_64, Linux ARM64, Windows ARM64, and iOS are deferred. The actionable open items
-are in [TODO.md](TODO.md); the history and parity evidence remain here.
+The CLI and desktop now target macOS on Apple Silicon only. Linux and Windows
+builds and packaging have been retired. Earlier CI and archive records below
+describe historical results. Live account and package validation on those hosts
+was incomplete at retirement. The release workflow requires exactly the macOS
+CLI tarball, desktop ZIP and their two SHA-256 files. Current gates are in
+[TODO.md](TODO.md).
 
 Build the current Apple Silicon executable with `scripts/build-macos.sh --arm64`.
 It writes `target/release/ipatool-macos-arm64` and applies an ad-hoc signature.
