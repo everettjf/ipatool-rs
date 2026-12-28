@@ -835,6 +835,12 @@ impl DesktopWindow {
         {
             body = body.child(muted("Resource preparation failed. Continue to retry.", cx));
         }
+        if (preparing || busy) && !loading_saved && !unlocking {
+            body = body.child(muted(
+                "First sign-in can take a few minutes while secure resources are prepared and Apple responds. Keep this window open.",
+                cx,
+            ));
+        }
         if reserved && !busy {
             body = body.child(muted("Another operation is running. Account changes will be available when it finishes or stops safely.", cx));
         }
