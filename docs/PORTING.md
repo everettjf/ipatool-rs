@@ -15,6 +15,22 @@ It writes `target/release/ipatool-macos-arm64` and applies an ad-hoc signature.
 The original `scripts/build-macos.sh` command still builds a universal executable
 if x86_64 support is resumed. A local signature is not Apple notarization.
 
+## Version 0.7.0 local integration acceptance (2026-12-28)
+
+On an Apple Silicon Mac, the 0.7.0 CLI installed and passed `brew test` from a temporary
+local Homebrew tap. Carryseed detected the tool and an existing local account, searched
+the US iPhone catalog with artwork, acquired free licenses, downloaded and fully
+verified plaintext IPAs, then installed ScriptWidget 27.2.11 and Runestone 1.6.2
+on an iPhone Duo. Both appeared on the Home Screen. ScriptWidget opened to its
+own "Library Unavailable" screen before returning Home; Runestone remained on
+a blank first screen. Thus the Store-to-device installation path passed, while
+current versions of these apps did not pass runtime acceptance in this device.
+No fresh real sign-in was attempted; the new progress and first-login wait copy,
+including a simulated two-factor challenge, passed isolated GUI fixture checks.
+The updated Developer ID desktop candidate was notarized and stapled; Apple's
+notarization submission `3011aaeb-554b-4a77-bd25-f643e99d8171` was accepted.
+This record does not include credentials, private authorization or IPA contents.
+
 ## Latest FairPlay acceptance (2026-11-03)
 
 The controlled macOS Apple Silicon GUI completed protected collection, real model
