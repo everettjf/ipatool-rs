@@ -12,6 +12,10 @@ The CLI and desktop release target is macOS on Apple Silicon. See [PORTING.md](P
   Unavailable" screen and returned Home; Runestone stayed on a blank first screen. App runtime
   compatibility is therefore still an open Carryseed acceptance gate. First sign-in and 2FA
   were exercised with isolated synthetic desktop fixtures; a fresh real login remains untested.
+  The notarized 0.7.0 desktop bundle opens and shows its login form from the build directory.
+  A local-file Homebrew cask installed it, but the copy in `/Applications` stalled before its
+  window appeared. The published 0.3.6 cask stalled the same way on this host, so installed-cask
+  launch still needs validation on a working host or after the local launch issue is resolved.
 
 - Controlled-account login without a 2FA challenge, an already owned purchase, a new free-app purchase, purchase history, version metadata, and authenticated MCP `list_purchases` and `purchase_app`.
 - Real native Mac PKG downloads, including ScriptWidget, with package and application inspection. ScriptWidget's Mac offer was a PKG.

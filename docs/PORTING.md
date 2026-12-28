@@ -29,6 +29,11 @@ No fresh real sign-in was attempted; the new progress and first-login wait copy,
 including a simulated two-factor challenge, passed isolated GUI fixture checks.
 The updated Developer ID desktop candidate was notarized and stapled; Apple's
 notarization submission `3011aaeb-554b-4a77-bd25-f643e99d8171` was accepted.
+The same bundle opened from the build directory and showed its login form.
+A temporary Homebrew cask installed the notarized ZIP and passed signature and
+ticket verification, but its `/Applications` copy stalled before showing a
+window. Reinstalling the published 0.3.6 cask produced the same startup stall
+on this host. This does not validate the 0.7.0 installed-cask launch.
 This record does not include credentials, private authorization or IPA contents.
 
 ## Latest FairPlay acceptance (2026-11-03)
