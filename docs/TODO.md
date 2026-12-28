@@ -5,9 +5,13 @@ The CLI and desktop release target is macOS on Apple Silicon. See [PORTING.md](P
 ## Verified so far
 
 - Carryseed's optional Mac-side browser recognizes the 0.7.0 integration protocol and completed
-  a public iPhone catalog search with artwork on Apple Silicon. The CLI's JSON result shape and
-  existing default all-target tests passed locally. Account-backed download, FairPlay processing,
-  and installation through Carryseed remain release gates for this integration.
+  public iPhone catalog searches with artwork on Apple Silicon. With an existing local account,
+  the CLI installed through a temporary Homebrew formula completed free-license acquisition,
+  download, full plaintext verification, and Carryseed installation for ScriptWidget and
+  Runestone. Both icons appeared on an iPhone Duo. ScriptWidget opened to its own "Library
+  Unavailable" screen and returned Home; Runestone stayed on a blank first screen. App runtime
+  compatibility is therefore still an open Carryseed acceptance gate. First sign-in and 2FA
+  were exercised with isolated synthetic desktop fixtures; a fresh real login remains untested.
 
 - Controlled-account login without a 2FA challenge, an already owned purchase, a new free-app purchase, purchase history, version metadata, and authenticated MCP `list_purchases` and `purchase_app`.
 - Real native Mac PKG downloads, including ScriptWidget, with package and application inspection. ScriptWidget's Mac offer was a PKG.
