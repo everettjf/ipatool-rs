@@ -824,6 +824,11 @@ fn run() -> Result<()> {
                     let summary = ipatool_rs::credentials::AccountSummary {
                         name: account.name.clone(),
                         email: account.email.clone(),
+                        country: ipatool_rs::storefront::country_code_from_storefront(
+                            &account.store_front,
+                        )
+                        .ok()
+                        .map(str::to_owned),
                         success: true,
                     };
                     match cli.format {

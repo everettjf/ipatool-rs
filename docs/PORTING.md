@@ -17,6 +17,12 @@ if x86_64 support is resumed. A local signature is not Apple notarization.
 
 ## Version 0.7.0 local integration acceptance (2026-12-28)
 
+The Carryseed region-control follow-up adds the resolved account storefront country to JSON
+`auth info` and `auth login` summaries. The existing storefront lookup is reused; an unknown
+storefront returns `null`. The text output is unchanged. The account summary unit test covers
+the field without serializing account secrets. Carryseed treats other browse regions as
+search-only and disables downloads when the account region is unavailable.
+
 On an Apple Silicon Mac, the 0.7.0 CLI installed and passed `brew test` from a temporary
 local Homebrew tap. Carryseed detected the tool and an existing local account, searched
 the US iPhone catalog with artwork, acquired free licenses, downloaded and fully
