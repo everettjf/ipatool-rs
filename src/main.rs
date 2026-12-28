@@ -2,7 +2,8 @@ use std::{
     fs::File,
     io::{self, IsTerminal, Read, Write},
     path::{Path, PathBuf},
-    time::Duration,
+    sync::Mutex,
+    time::{Duration, Instant},
 };
 
 use anyhow::{Context, Result, bail};
@@ -78,6 +79,9 @@ struct Cli {
     _version: Option<bool>,
     #[arg(long, global = true, value_enum, default_value_t = Format::Text)]
     format: Format,
+    /// Emit newline-delimited JSON progress events on stderr for a download.
+    #[arg(long, global = true)]
+    events_json: bool,
     #[arg(long, global = true)]
     verbose: bool,
     /// Disable terminal prompts and Apple Keychain authorization dialogs.
@@ -98,6 +102,18 @@ struct Cli {
 
 #[derive(Debug, Subcommand)]
 enum Command {
+    /// Describe the stable desktop integration contract.
+    IntegrationInfo,
+    /// Search the public catalog with artwork URLs for desktop integrations.
+    IntegrationSearch {
+        term: String,
+        #[arg(long, default_value_t = 30)]
+        limit: i64,
+        #[arg(long, default_value = "iphone")]
+        platform: String,
+        #[arg(long, default_value = "US")]
+        country: String,
+    },
     /// Serve App Store tools over MCP using stdio.
     Mcp,
     /// Generate a shell completion script for the current command set.
@@ -691,6 +707,43 @@ fn run() -> Result<()> {
         !cli.non_interactive && !matches!(&cli.command, Command::Mcp) && io::stdin().is_terminal(),
     );
     match cli.command {
+        Command::IntegrationInfo => {
+            println!(
+                "{}",
+                serde_json::json!({
+                    "protocol": 1,
+                    "version": env!("CARGO_PKG_VERSION"),
+                    "capabilities": ["search", "artwork-search", "account-info", "free-license", "download", "fairplay-decrypt", "progress-events"]
+                })
+            );
+        }
+        Command::IntegrationSearch {
+            term,
+            limit,
+            platform,
+            country,
+        } => {
+            let client = CatalogClient::new()?;
+            let output = client.search(&term, &country, limit, parse_platform(Some(&platform))?)?;
+            let apps = output
+                .apps
+                .iter()
+                .map(|app| {
+                    serde_json::json!({
+                        "id": app.id,
+                        "bundleID": app.bundle_id,
+                        "name": app.name,
+                        "version": app.version,
+                        "price": app.price,
+                        "artworkURL": app.artwork_url,
+                    })
+                })
+                .collect::<Vec<_>>();
+            println!(
+                "{}",
+                serde_json::json!({ "count": output.count, "apps": apps })
+            );
+        }
         Command::Mcp => mcp::serve()?,
         Command::Completion { shell } => {
             let mut command = Cli::command();
@@ -877,10 +930,34 @@ fn run() -> Result<()> {
                 fairplay_capture_dir,
             };
             request.validate()?;
-            let result = ipatool_rs::application::download::download(
-                &ipatool_rs::application::context::ApplicationContext::legacy()?,
-                request,
-            )?;
+            let context = ipatool_rs::application::context::ApplicationContext::legacy()?;
+            let result = if cli.events_json {
+                let last = Mutex::new((None, Instant::now() - Duration::from_secs(1)));
+                let operation =
+                    ipatool_rs::application::operation::Operation::new(move |progress| {
+                        let Ok(mut guard) = last.lock() else { return };
+                        let now = Instant::now();
+                        if guard.0 == Some(progress.stage)
+                            && now.duration_since(guard.1) < Duration::from_millis(200)
+                            && progress.total != Some(progress.completed)
+                        {
+                            return;
+                        }
+                        *guard = (Some(progress.stage), now);
+                        eprintln!(
+                            "{}",
+                            serde_json::json!({
+                                "event": "progress",
+                                "stage": progress.stage,
+                                "completed": progress.completed,
+                                "total": progress.total,
+                            })
+                        );
+                    });
+                operation.run(|| ipatool_rs::application::download::download(&context, request))?
+            } else {
+                ipatool_rs::application::download::download(&context, request)?
+            };
             match cli.format {
                 Format::Json => println!("{}", serde_json::to_string(&result)?),
                 Format::Text => {

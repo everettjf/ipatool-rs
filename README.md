@@ -126,6 +126,21 @@ The report marks plaintext as verified only when all encrypted images pass compl
 
 </details>
 
+### Carryseed integration
+
+Carryseed's optional Mac-side App Store window uses the CLI without sharing account credentials.
+`ipatool-rs integration-info` returns a JSON protocol version and capabilities. The window uses
+`integration-search` for public results with artwork URLs and `--format json` for account status
+and downloads. Add `--events-json` to `download` to
+receive newline-delimited progress events on stderr; the final download result remains a single
+JSON object on stdout. Each event has `event`, `stage`, `completed`, and optional `total` fields.
+Applications should treat other stderr lines as diagnostics, not as protocol events.
+
+When macOS protects the authorization databases, use the signed IPATOOL-RS desktop app for the
+one-time approval and export. The CLI subsequently uses that saved private authorization without
+requiring the user to select an export file in Carryseed. Carryseed installs an IPA only when the
+decryption report says `plaintext_verified: true`.
+
 ## Commands
 
 | Task | Commands |
