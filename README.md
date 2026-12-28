@@ -131,7 +131,9 @@ The report marks plaintext as verified only when all encrypted images pass compl
 Carryseed's optional Mac-side App Store window uses the CLI without sharing account credentials.
 `ipatool-rs integration-info` returns a JSON protocol version and capabilities. The window uses
 `integration-search` for public results with artwork URLs and `--format json` for account status
-and downloads. Add `--events-json` to `download` to
+and downloads. `--format json auth info` includes the account storefront's two-letter `country`
+when it can be resolved. Browsing another catalog does not change that account region; clients
+should allow cross-region search but restrict downloads to the account region. Add `--events-json` to `download` to
 receive newline-delimited progress events on stderr; the final download result remains a single
 JSON object on stdout. Each event has `event`, `stage`, `completed`, and optional `total` fields.
 Applications should treat other stderr lines as diagnostics, not as protocol events.

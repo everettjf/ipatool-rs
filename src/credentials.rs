@@ -488,6 +488,7 @@ impl Drop for Account {
 pub struct AccountSummary {
     pub name: String,
     pub email: String,
+    pub country: Option<String>,
     pub success: bool,
 }
 
@@ -525,6 +526,9 @@ impl<S: CredentialStore> AccountStore<S> {
         Ok(AccountSummary {
             name: account.name.clone(),
             email: account.email.clone(),
+            country: crate::storefront::country_code_from_storefront(&account.store_front)
+                .ok()
+                .map(str::to_owned),
             success: true,
         })
     }
@@ -650,6 +654,7 @@ mod tests {
         let summary = store.info().unwrap();
         assert_eq!(summary.name, "Person");
         assert_eq!(summary.email, "person@example.test");
+        assert_eq!(summary.country.as_deref(), Some("US"));
         let encoded = serde_json::to_string(&summary).unwrap();
         assert!(!encoded.contains("secret-token"));
         assert!(!encoded.contains("secret-password"));
