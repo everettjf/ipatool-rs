@@ -8,14 +8,20 @@ The CLI and desktop release target is macOS on Apple Silicon. See [PORTING.md](P
   public iPhone catalog searches with artwork on Apple Silicon. With an existing local account,
   the CLI installed through a temporary Homebrew formula completed free-license acquisition,
   download, full plaintext verification, and Carryseed installation for ScriptWidget and
-  Runestone. Both icons appeared on an iPhone Duo. ScriptWidget opened to its own "Library
-  Unavailable" screen and returned Home; Runestone stayed on a blank first screen. App runtime
-  compatibility is therefore still an open Carryseed acceptance gate. First sign-in and 2FA
-  were exercised with isolated synthetic desktop fixtures; a fresh real login remains untested.
-  The notarized 0.7.0 desktop bundle opens and shows its login form from the build directory.
-  A local-file Homebrew cask installed it, but the copy in `/Applications` stalled before its
-  window appeared. The published 0.3.6 cask stalled the same way on this host, so installed-cask
-  launch still needs validation on a working host or after the local launch issue is resolved.
+  Runestone. Both icons appeared on an iPhone Duo. A third free app, iVim 2.55, was acquired
+  through the same signed-in CLI, downloaded with full plaintext verification, installed and
+  opened to its Vim buffer on the iPhone Duo. ScriptWidget opened to its own "Library
+  Unavailable" screen and returned Home; Runestone stayed on a blank first screen. Those two
+  app runtime failures remain Carryseed compatibility issues. The user completed a
+  manual GUI sign-in on the notarized 0.7.0 candidate; the window showed Signed in, the
+  Homebrew CLI loaded the same stored account, and an authenticated purchase-history request
+  succeeded. First-time resource preparation and 2FA were exercised with isolated synthetic
+  desktop fixtures; their real-account paths remain unverified.
+  The notarized 0.7.0 desktop bundle opens from the build directory. A local-file Homebrew cask
+  installed it into `/Applications`; the window opened, and Load saved account restored the
+  signed-in state. The installed bundle passed Developer ID signature, Gatekeeper and stapled
+  notarization checks outside the restricted test sandbox. An earlier launch stall also affected
+  the published 0.3.6 cask on this host, but both versions subsequently opened normally.
 
 - Controlled-account login without a 2FA challenge, an already owned purchase, a new free-app purchase, purchase history, version metadata, and authenticated MCP `list_purchases` and `purchase_app`.
 - Real native Mac PKG downloads, including ScriptWidget, with package and application inspection. ScriptWidget's Mac offer was a PKG.

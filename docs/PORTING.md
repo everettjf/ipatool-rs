@@ -1556,3 +1556,25 @@ not arbitrary enrollment or operating-system support. Apple CMS signature trust,
 legacy private 26B118 parity, portable live account/private flows, Windows private
 ACL support, accessibility, account 2FA/session gates and public GUI distribution
 remain separate items in TODO.md.
+
+## Carryseed 0.7.0 local acceptance (2026-12-28)
+
+The user completed the 0.7.0 candidate's GUI sign-in on Apple Silicon. The
+window showed Signed in and selected the account storefront. The Homebrew 0.7.0
+CLI loaded the same saved account and completed an authenticated purchase-history
+request. This verifies cross-process session reuse without recording account
+details; real first-time preparation and 2FA remain unverified.
+
+A local-file Homebrew cask installed the notarized 0.7.0 GUI into
+`/Applications`. The installed app opened natively and restored the saved
+account through Load saved account. Its Developer ID signature, Gatekeeper
+assessment and stapled ticket passed outside the restricted test sandbox. An
+earlier launch stall also affected the published 0.3.6 cask on this Mac, but
+both subsequently opened; it was not reproducible in the final local check.
+
+The signed-in CLI acquired free iVim 2.55, downloaded its iPhone IPA, produced a
+report with complete plaintext verification, and installed the decrypted IPA on
+Carryseed's iPhone Duo. The app opened to its Vim buffer. Editor input was not
+verified. Earlier ScriptWidget 27.2.11 and Runestone 1.6.2 downloads also
+verified and installed, but their runtime failures remain Carryseed-specific
+compatibility issues. Test packages and account state remain outside the repo.
